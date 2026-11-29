@@ -6,8 +6,8 @@
 
 | Приложение | Домен | Назначение |
 |---|---|---|
-| `DiAvto.Site` | `di-auto.ru` | Публичная визитка, каталог, отзывы, заявки, карточка клиента |
-| `DiAvto.Admin` | `admin.di-auto.ru` | Управление витриной, контентом, заявками, каталогом che168 и пользователями |
+| `DiAvto.MainSite` | `di-auto.ru` | Основной сайт: визитка, отзывы, заявки, публичная карточка клиента |
+| `DiAvto.ManagerSite` | `admin.di-auto.ru` | Сайт менеджеров: витрина, контент, заявки, карточки клиента, каталог che168, пользователи |
 
 Оба хоста используют одну базу SQLite и один набор Application/Infrastructure-сервисов, но не имеют общих страниц и маршрутов.
 
@@ -16,36 +16,38 @@
 ```text
 src/
   Domain/
-    DiAvto.Domain/            сущности и правила, без EF Core
+    DiAvto.Domain/              сущности и правила, без EF Core
   Application/
-    DiAvto.Application/       DTO, интерфейсы, бизнес-логика импорта и поиска
+    DiAvto.Application/         DTO, интерфейсы, бизнес-логика импорта и поиска
   Infrastructure/
-    DiAvto.Infrastructure/    EF Core, SQLite, сидеры, реализации сервисов
-  Presents/
-    DiAvto.UI/                общие Blazor-компоненты и форматирование
-    DiAvto.Site/              публичный хост
-    DiAvto.Admin/             админский хост
+    DiAvto.Infrastructure/      EF Core, SQLite, сидеры, реализации сервисов
+  Presentation/
+    DiAvto.UI/                  общие Blazor-компоненты и форматирование
+    DiAvto.MainSite/            основной сайт
+    DiAvto.ManagerSite/         сайт менеджеров
   Tests/
-    DiAvto.Tests/             unit-тесты
+    DiAvto.Tests/               unit-тесты
 tools/
-  DiAvto.Seed/                миграции и первичное заполнение БД
-  DiAvto.MigrateLegacy/       перенос старых таблиц в новую схему
+  DiAvto.Seed/                  миграции и первичное заполнение БД
+  DiAvto.MigrateLegacy/         перенос старых таблиц в новую схему
+legacy/
+  DiAvto.Web/                   старый монолит, не входит в решение
+  DiAvto.Tests/                 старые тесты, не входят в решение
 ```
 
-Направление зависимостей: `Domain ← Application ← Infrastructure ← Presents`.
+Направление зависимостей: `Domain ← Application ← Infrastructure ← Presentation`.
 
 - `Domain` не знает про EF Core, ASP.NET и SQLite.
 - `Application` содержит сценарии, DTO, расчёты импорта, поиск и переводы характеристик.
 - `Infrastructure` содержит `DiAvtoDbContext`, миграции, сидеры и реализации публичных сервисов.
-- `DiAvto.UI` содержит переиспользуемые компоненты (`LeadForm`, `CarCard`, шапка/подвал сайта) и форматирование.
-- `Site` и `Admin` — только composition root и страницы.
+- `Presentation/DiAvto.UI` содержит переиспользуемые компоненты (`LeadForm`, шапка/подвал сайта) и форматирование.
+- `Presentation/DiAvto.MainSite` и `Presentation/DiAvto.ManagerSite` — composition root и страницы своих приложений.
 
-## Публичный контур
+## Основной сайт
 
-Страницы `DiAvto.Site`:
+Страницы `DiAvto.MainSite`:
 
 - `/` — главная визитка;
-- `/catalog`, `/catalog/{id}` — каталог и карточка автомобиля;
 - `/stages-of-work`, `/auto-credit`, `/reviews`, `/about`, `/contacts`;
 - `/privacy-policy`;
 - `/card/{PublicId}` — персональная карточка клиента с итоговой стоимостью (закрыта от индексации);
@@ -53,22 +55,21 @@ tools/
 
 Публичные данные читаются через интерфейсы Application:
 
-- `IShowcaseCarService` — витрина и фильтры;
 - `IReviewService`, `IOfficeService`, `IFaqService`;
 - `ISiteSettingsService` — телефоны, соцсети, название;
 - `IContentSectionService` — настраиваемые секции;
 - `ILeadService` — заявки с форм;
 - `IClientCardPublicService` — карточка клиента по `PublicId`.
 
-## Админский контур
+## Сайт менеджеров
 
-`DiAvto.Admin` сохраняет старые разделы и добавляет управление публичным контентом:
+`DiAvto.ManagerSite` содержит:
 
-- сводка, поиски, автомобили che168, карточки клиента, тарифы, источники, каталог, курсы;
-- витрина публичного сайта;
+- сводку, поиски, автомобили che168, карточки клиента, тарифы, источники, каталог, курсы;
+- витрину публичного сайта;
 - отзывы, офисы, заявки;
 - настройки сайта, FAQ, секции и карточки секций;
-- пользователи, журнал, интеграция.
+- пользователей, журнал, интеграции.
 
 Доступ — ASP.NET Core Identity, роли `Admin` / `Manager` и политики `AdminPage.*`.
 
@@ -77,24 +78,25 @@ tools/
 - Провайдер: SQLite через EF Core.
 - Локально: `src/data/diavto.db`.
 - Production: `/opt/diavto/Data/diavto.db`.
-- Миграции применяются при старте приложения. Публичный контент сидирует только `DiAvto.Site`, чтобы два хоста не дублировали данные.
-- Демо-контент: `src/Infrastructure/DiAvto.Infrastructure/Seed/showcase-seed.json` (140 автомобилей, 2475 фото, отзывы, офисы, FAQ, секции).
-- Фотографии витрины: `src/Presents/DiAvto.Site/wwwroot/images/cars`.
+- Миграции применяются при старте приложения. Публичный контент сидирует только `DiAvto.MainSite`, чтобы два хоста не дублировали данные.
+- Демо-контент: `src/Infrastructure/DiAvto.Infrastructure/Seed/showcase-seed.json`.
+- Фотографии витрины: `src/Presentation/DiAvto.MainSite/wwwroot/images/cars`.
 
 ## Конфигурация
 
 `appsettings.json` — локальная разработка:
 
-- Site: `http://localhost:5263`;
-- Admin: `http://localhost:5204`;
+- основной сайт: `http://localhost:5263`;
+- сайт менеджеров: `http://localhost:5204`;
 - БД: `../../data/diavto.db` относительно каталога проекта.
 
 `appsettings.Production.json`:
 
-- Site слушает `http://0.0.0.0:8080`;
-- Admin слушает `http://0.0.0.0:8081`;
+- основной сайт слушает `http://0.0.0.0:8080`;
+- сайт менеджеров слушает `http://0.0.0.0:8081`;
 - БД: `/opt/diavto/Data/diavto.db`;
-- HTTPS завершается на Nginx.
+- HTTPS завершается на Nginx;
+- systemd-службы: `diavto-main` и `diavto-manager`.
 
 ## Тесты
 
@@ -104,7 +106,7 @@ tools/
 - планирование бюджета поиска;
 - переводы марок/моделей и характеристик;
 - подпись запросов che168;
-- политики доступа админки;
+- политики доступа сайта менеджеров;
 - миграции и сидирование публичного контента;
 - маппинг публичной карточки клиента;
 - фильтры и сортировка витрины.

@@ -1,29 +1,39 @@
 # DiAvto
 
-Публичная визитка и админка для импорта автомобилей из Японии, Кореи и Китая.
+Два веб-приложения для импорта автомобилей из Японии, Кореи и Китая:
 
-- **Сайт:** [di-auto.ru](https://di-auto.ru) — каталог, этапы работы, автокредит, отзывы, контакты, заявки.
-- **Админка:** `admin.di-auto.ru` — витрина, контент, заявки, карточки клиента, каталог che168, пользователи.
+- **Основной сайт:** [di-auto.ru](https://di-auto.ru) — визитка, этапы работы, автокредит, отзывы, контакты, заявки и публичная карточка клиента.
+- **Сайт менеджеров:** `admin.di-auto.ru` — витрина, контент, заявки, карточки клиента, каталог che168, тарифы, пользователи.
 - **Стек:** Blazor (.NET 10, Interactive Server), Clean Architecture, EF Core 10 + SQLite.
 - **Без внешних платформ:** проект самобытный, инфраструктура Maltat не используется.
 
-## Структура
+## Структура решения
 
 ```text
 src/
-  Domain/DiAvto.Domain/            сущности
-  Application/DiAvto.Application/  DTO, интерфейсы, расчёты, поиск
-  Infrastructure/DiAvto.Infrastructure/
-                                   EF Core, миграции, сидеры, сервисы
-  Presents/DiAvto.UI/              общие Blazor-компоненты
-  Presents/DiAvto.Site/            публичный сайт
-  Presents/DiAvto.Admin/           админка
-  Tests/DiAvto.Tests/              unit-тесты
-tools/DiAvto.Seed/                 миграции и заполнение БД
-tools/DiAvto.MigrateLegacy/        перенос данных из старой БД
-deploy/                            systemd, nginx, backup
-docs/                              архитектура и развёртывание
+  Domain/
+    DiAvto.Domain/                  сущности и правила, без EF Core
+  Application/
+    DiAvto.Application/             DTO, интерфейсы, бизнес-логика, поиск, расчёты
+  Infrastructure/
+    DiAvto.Infrastructure/          EF Core, SQLite, миграции, сидеры, реализации сервисов
+  Presentation/
+    DiAvto.UI/                      общие Blazor-компоненты и форматирование
+    DiAvto.MainSite/                основной сайт (di-auto.ru)
+    DiAvto.ManagerSite/             сайт менеджеров (admin.di-auto.ru)
+  Tests/
+    DiAvto.Tests/                   unit-тесты
+tools/
+  DiAvto.Seed/                      миграции и заполнение БД
+  DiAvto.MigrateLegacy/             перенос данных из старой БД
+legacy/
+  DiAvto.Web/                       старый монолит, не входит в решение
+  DiAvto.Tests/                     старые тесты, не входят в решение
+deploy/                             systemd, nginx, backup
+docs/                               архитектура и развёртывание
 ```
+
+Направление зависимостей: `Domain ← Application ← Infrastructure ← Presentation`.
 
 Подробности: [docs/architecture.md](docs/architecture.md) и [docs/deployment.md](docs/deployment.md).
 
@@ -36,25 +46,25 @@ dotnet restore DiAvto.slnx
 dotnet build DiAvto.slnx
 ```
 
-База создаётся автоматически при старте сайта: `src/data/diavto.db`. Демо-контент (140 автомобилей, фото, отзывы, офисы, FAQ, секции) загружается из `showcase-seed.json`.
+База создаётся автоматически при старте приложения: `src/data/diavto.db`. Демо-контент загружается из `showcase-seed.json`.
 
-Публичный сайт:
+### Основной сайт
 
 ```powershell
-dotnet run --project src\Presents\DiAvto.Site\DiAvto.Site.csproj
+dotnet run --project src\Presentation\DiAvto.MainSite\DiAvto.MainSite.csproj
 ```
 
 Открыть: `http://localhost:5263`.
 
-Админка:
+### Сайт менеджеров
 
 ```powershell
-dotnet run --project src\Presents\DiAvto.Admin\DiAvto.Admin.csproj
+dotnet run --project src\Presentation\DiAvto.ManagerSite\DiAvto.ManagerSite.csproj
 ```
 
 Открыть: `http://localhost:5204`. Логин по умолчанию — `admin` / `admin` (задаётся в `appsettings.json` → `Seed`). Смените пароль после первого входа.
 
-Заполнить или обновить БД вручную:
+### Заполнение БД вручную
 
 ```powershell
 dotnet run --project tools\DiAvto.Seed\DiAvto.Seed.csproj
@@ -66,22 +76,24 @@ dotnet run --project tools\DiAvto.Seed\DiAvto.Seed.csproj
 dotnet test src\Tests\DiAvto.Tests\DiAvto.Tests.csproj
 ```
 
-50 тестов: расчёты импорта и таможни, бюджет поиска, переводы характеристик, подпись che168, доступ к админке, витрина, сидирование и публичная карточка клиента.
+50 тестов: расчёты импорта и таможни, бюджет поиска, переводы характеристик, подпись che168, доступ к сайту менеджеров, витрина, сидирование и публичная карточка клиента.
 
 ## Публичная карточка клиента
 
-Ссылка вида `https://di-auto.ru/card/{PublicId}` формируется в админке:
+Ссылка вида `https://di-auto.ru/card/{PublicId}` формируется на сайте менеджеров:
 
 1. **Автомобили** → выбрать автомобиль → **Сформировать карточку клиента**.
 2. **Карточки клиента** → указать **Публичный адрес сайта** (`https://di-auto.ru`).
 3. Скопировать ссылку и отправить клиенту.
 
-Карточка живёт на публичном хосте, закрыта от индексации и показывает итоговую стоимость под ключ.
+Карточка живёт на основном хосте, закрыта от индексации и показывает итоговую стоимость под ключ.
 
 ## Публикация
 
-Сборка и развёртывание двух хостов описаны в [docs/deployment.md](docs/deployment.md). Публикация выполняется вручную (workflow `Deploy (manual)`), автоматического деплоя с каждой ветки нет.
+Инструкция по развёртыванию обоих приложений: [docs/deployment.md](docs/deployment.md).
+
+Публикация выполняется вручную (workflow `Deploy (manual)`), автоматического деплоя с каждой ветки нет.
 
 ## Legacy
 
-Старый проект `src/DiAvto.Web` и `tests/DiAvto.Tests` оставлены как источник миграции и не входят в `DiAvto.slnx`.
+Старый проект `legacy/DiAvto.Web` и `legacy/DiAvto.Tests` оставлены как источник миграции и не входят в `DiAvto.slnx`.

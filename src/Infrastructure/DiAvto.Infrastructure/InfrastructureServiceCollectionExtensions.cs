@@ -40,6 +40,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<ILeadService, LeadService>();
         services.AddScoped<IContentSectionService, ContentSectionService>();
         services.AddScoped<IClientCardPublicService, ClientCardPublicService>();
+        services.AddScoped<ICreditCalculatorSettingsService, CreditCalculatorSettingsService>();
 
         return services;
     }

@@ -35,7 +35,8 @@ public sealed record ClientCardPublicDto(
     IReadOnlyList<string> PhotoUrls,
     IReadOnlyList<ClientCardSpecDto> Specs,
     string ContactText,
-    string SiteName)
+    string SiteName,
+    string? SellerComment)
 {
     public string MainPhotoUrl => PhotoUrls.Count > 0 ? PhotoUrls[0] : "/images/car-placeholder.svg";
 

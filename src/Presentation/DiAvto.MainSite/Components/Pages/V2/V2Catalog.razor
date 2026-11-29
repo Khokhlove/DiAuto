@@ -1,0 +1,128 @@
+@page "/index/v2/catalog"
+@layout DiAvto.MainSite.Components.Layout.V2Layout
+@rendermode InteractiveServer
+@inject IShowcaseCarService Cars
+
+<PageTitle>Автомобили — ДИ.авто</PageTitle>
+
+<div class="page-intro">
+    <div class="wrap">
+        <div class="crumb"><a href="/index/v2">Главная</a> / Автомобили</div>
+        <div class="eyebrow">ДИ.авто / Автомобили</div>
+        <h1>Автомобили из трёх стран</h1>
+        <p class="sub">Реальные предложения из Китая, Кореи и Японии. Цена указана под ключ и уточняется при заказе.</p>
+        <a class="section-link" href="/contacts#lead">Обсудить подбор ↗</a>
+    </div>
+</div>
+
+<section id="catalog">
+    <div class="wrap">
+        <div class="heading">
+            <div>
+                <div class="eyebrow">Три страны. Больше выбора.</div>
+                <h2>Найдите свой вариант</h2>
+                <p class="sub">Фильтруйте по стране и названию. Все автомобили доступны под заказ.</p>
+            </div>
+            <a class="section-link" href="/contacts#lead">Запросить подборку ↗</a>
+        </div>
+
+        <div class="catalog-tools">
+            <div class="tabs" role="tablist" aria-label="Страна покупки">
+                @foreach (var country in Countries)
+                {
+                    <button type="button" class="tab @(_country == country ? "active" : "")"
+                            aria-selected="@(_country == country)" @onclick="() => SelectCountry(country)">
+                        @(country == "Все" ? "Все страны" : country)
+                    </button>
+                }
+            </div>
+            <div class="catalog-tools-right">
+                <label class="city-wrap">
+                    Поиск
+                    <input aria-label="Поиск по каталогу" @bind="_search" @bind:event="oninput" placeholder="Марка или модель" />
+                </label>
+            </div>
+        </div>
+
+        @if (_loading)
+        {
+            <div class="loading">Загружаем автомобили…</div>
+        }
+        else if (Filtered.Count == 0)
+        {
+            <div class="card"><h3>Ничего не найдено</h3><p class="sub">Измените страну или поисковый запрос.</p></div>
+        }
+        else
+        {
+            <div class="grid3 v2-catalog-grid">
+                @foreach (var car in Filtered.Take(_visible))
+                {
+                    <article class="card car">
+                        <a href="/index/v2/catalog/@car.Id" class="car-visual">
+                            <img class="v2-car-photo" src="@car.MainImageUrl" alt="@car.Name" loading="lazy" referrerpolicy="no-referrer" />
+                            <span class="car-badge">@car.Country</span>
+                        </a>
+                        <div class="car-body">
+                            <h3><a href="/index/v2/catalog/@car.Id">@car.Name</a></h3>
+                            <div class="spec">@car.Year · @car.Engine · @car.Transmission · @car.Drive</div>
+                            <div class="price">@SiteFormat.Money(car.PriceRub)</div>
+                            <div class="spec">Цена под ключ · уточняется при заказе</div>
+                            <details>
+                                <summary>Характеристики ↓</summary>
+                                <div class="cost-row"><span>Страна</span><b>@car.Country</b></div>
+                                <div class="cost-row"><span>Кузов</span><b>@car.BodyType</b></div>
+                                <div class="cost-row"><span>Топливо</span><b>@car.Fuel</b></div>
+                                <div class="cost-row"><span>Привод</span><b>@car.Drive</b></div>
+                                @if (car.MileageKm > 0)
+                                {
+                                    <div class="cost-row"><span>Пробег</span><b>@SiteFormat.Mileage(car.MileageKm)</b></div>
+                                }
+                            </details>
+                            <div class="car-buttons">
+                                <a class="btn small" href="/index/v2/catalog/@car.Id">Подробнее</a>
+                                <a class="btn small max" href="/contacts#lead">Запросить</a>
+                            </div>
+                        </div>
+                    </article>
+                }
+            </div>
+
+            @if (_visible < Filtered.Count)
+            {
+                <div style="text-align:center;margin-top:24px">
+                    <button type="button" class="btn" @onclick="ShowMore">Показать ещё</button>
+                </div>
+            }
+        }
+    </div>
+</section>
+
+@code {
+    private static readonly string[] Countries = ["Все", "Китай", "Корея", "Япония"];
+    private List<ShowcaseCarDto> _all = [];
+    private string _country = "Все";
+    private string _search = "";
+    private bool _loading = true;
+    private int _visible = 24;
+
+    private List<ShowcaseCarDto> Filtered => _all
+        .Where(x => _country == "Все" || string.Equals(x.Country, _country, StringComparison.OrdinalIgnoreCase))
+        .Where(x => string.IsNullOrWhiteSpace(_search)
+                    || x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                    || x.Make.Contains(_search, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _all = (await Cars.GetPublishedAsync(new ShowcaseCarFilter { Take = 500 })).ToList();
+        _loading = false;
+    }
+
+    private void SelectCountry(string country)
+    {
+        _country = country;
+        _visible = 24;
+    }
+
+    private void ShowMore() => _visible += 24;
+}

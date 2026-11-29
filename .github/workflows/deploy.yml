@@ -20,16 +20,16 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Publish site
-        run: dotnet publish src/Presents/DiAvto.Site/DiAvto.Site.csproj -c Release -r linux-x64 --self-contained true -o publish/site
+      - name: Publish main site
+        run: dotnet publish src/Presentation/DiAvto.MainSite/DiAvto.MainSite.csproj -c Release -r linux-x64 --self-contained true -o publish/main
 
-      - name: Publish admin
-        run: dotnet publish src/Presents/DiAvto.Admin/DiAvto.Admin.csproj -c Release -r linux-x64 --self-contained true -o publish/admin
+      - name: Publish manager site
+        run: dotnet publish src/Presentation/DiAvto.ManagerSite/DiAvto.ManagerSite.csproj -c Release -r linux-x64 --self-contained true -o publish/manager
 
       - name: Pack
         run: |
-          tar -czf diavto-site.tar.gz -C publish/site .
-          tar -czf diavto-admin.tar.gz -C publish/admin .
+          tar -czf diavto-main.tar.gz -C publish/main .
+          tar -czf diavto-manager.tar.gz -C publish/manager .
 
       - name: Upload archives
         env:
@@ -42,7 +42,7 @@ jobs:
           printf '%s' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p "$PORT" "$HOST" >> ~/.ssh/known_hosts
-          scp -i ~/.ssh/deploy_key -P "$PORT" diavto-site.tar.gz diavto-admin.tar.gz deploy/scripts/preflight-db.sh "$USER@$HOST:/tmp/"
+          scp -i ~/.ssh/deploy_key -P "$PORT" diavto-main.tar.gz diavto-manager.tar.gz deploy/scripts/preflight-db.sh "$USER@$HOST:/tmp/"
 
       - name: Restart services
         env:
@@ -59,14 +59,14 @@ jobs:
             set -euo pipefail
             install -m 755 /tmp/preflight-db.sh /opt/diavto/preflight-db.sh
             bash /opt/diavto/preflight-db.sh /opt/diavto/Data/diavto.db
-            systemctl stop diavto-site diavto-admin
+            systemctl stop diavto-main diavto-manager
             mkdir -p /opt/diavto/backups
             if [ -f /opt/diavto/Data/diavto.db ]; then
               cp /opt/diavto/Data/diavto.db "/opt/diavto/backups/diavto-before-update-$(date +%F_%H-%M).db"
             fi
-            tar -xzf /tmp/diavto-site.tar.gz -C /opt/diavto/site
-            tar -xzf /tmp/diavto-admin.tar.gz -C /opt/diavto/admin
+            tar -xzf /tmp/diavto-main.tar.gz -C /opt/diavto/main
+            tar -xzf /tmp/diavto-manager.tar.gz -C /opt/diavto/manager
             chown -R diavto:diavto /opt/diavto
-            chmod 755 /opt/diavto/site/DiAvto.Site /opt/diavto/admin/DiAvto.Admin
-            systemctl start diavto-admin diavto-site
+            chmod 755 /opt/diavto/main/DiAvto.MainSite /opt/diavto/manager/DiAvto.ManagerSite
+            systemctl start diavto-manager diavto-main
           '

@@ -1,0 +1,105 @@
+@page "/index/v2/catalog/{Id:int}"
+@layout DiAvto.MainSite.Components.Layout.V2Layout
+@rendermode InteractiveServer
+@inject IShowcaseCarService Cars
+
+<PageTitle>@(_car?.Name ?? "Автомобиль") — ДИ.авто</PageTitle>
+
+@if (_loading)
+{
+    <div class="wrap" style="padding:80px 0"><div class="loading">Загружаем автомобиль…</div></div>
+}
+else if (_car is null)
+{
+    <div class="wrap" style="padding:80px 0">
+        <div class="card">
+            <h1>Автомобиль не найден</h1>
+            <p class="sub">Возможно, предложение было снято с публикации.</p>
+            <a class="btn" href="/index/v2/catalog">Вернуться в каталог</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="page-intro">
+        <div class="wrap">
+            <div class="crumb"><a href="/index/v2">Главная</a> / <a href="/index/v2/catalog">Автомобили</a> / <span>@_car.Name</span></div>
+            <div class="eyebrow">@_car.Country · @_car.Year</div>
+            <h1>@_car.Name</h1>
+            <p class="sub">@_car.Engine · @_car.Transmission · @_car.Drive · @_car.Fuel</p>
+        </div>
+    </div>
+
+    <section>
+        <div class="wrap">
+            <div class="grid2 v2-detail-layout">
+                <div>
+                    <img class="photo v2-detail-main" src="@(string.IsNullOrWhiteSpace(_mainImage) ? _car.MainImageUrl : _mainImage)"
+                         alt="@_car.Name" referrerpolicy="no-referrer" />
+                    @if (_car.ImageUrls.Count > 1)
+                    {
+                        <div class="v2-gallery-thumbs">
+                            @foreach (var image in _car.ImageUrls.Take(12))
+                            {
+                                <button type="button" class="v2-gallery-thumb @(image == _mainImage ? "active" : "")"
+                                        @onclick="() => _mainImage = image">
+                                    <img src="@image" alt="@_car.Name" loading="lazy" referrerpolicy="no-referrer" />
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+                <div>
+                    <div class="card">
+                        <div class="eyebrow">Цена под ключ</div>
+                        <div class="price" style="font-size:42px;margin-top:8px">@SiteFormat.Money(_car.PriceRub)</div>
+                        <p class="tiny">Итоговая стоимость уточняется при заказе: курс, доставка и оформление зависят от города получения.</p>
+                        <div class="car-buttons">
+                            <a class="btn" href="/contacts#lead">Оставить заявку</a>
+                            <a class="btn max" href="/contacts">Задать вопрос</a>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-top:18px">
+                        <div class="eyebrow">Характеристики</div>
+                        <div class="v2-spec-list">
+                            <div><span>Страна</span><b>@_car.Country</b></div>
+                            <div><span>Год</span><b>@_car.Year</b></div>
+                            <div><span>Кузов</span><b>@_car.BodyType</b></div>
+                            <div><span>Двигатель</span><b>@_car.Engine</b></div>
+                            <div><span>Коробка</span><b>@_car.Transmission</b></div>
+                            <div><span>Привод</span><b>@_car.Drive</b></div>
+                            <div><span>Топливо</span><b>@_car.Fuel</b></div>
+                            @if (_car.MileageKm > 0)
+                            {
+                                <div><span>Пробег</span><b>@SiteFormat.Mileage(_car.MileageKm)</b></div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(_car.Description))
+            {
+                <div class="card" style="margin-top:22px">
+                    <div class="eyebrow">О автомобиле</div>
+                    <p class="sub">@_car.Description</p>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private ShowcaseCarDto? _car;
+    private string _mainImage = "";
+    private bool _loading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _car = await Cars.GetByIdAsync(Id);
+        _mainImage = _car?.MainImageUrl ?? "";
+        _loading = false;
+    }
+}

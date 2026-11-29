@@ -1,13 +1,23 @@
 <Solution>
-  <Project Path="src/Domain/DiAvto.Domain/DiAvto.Domain.csproj" />
+  <Folder Name="/src/Domain/">
+    <Project Path="src/Domain/DiAvto.Domain/DiAvto.Domain.csproj" />
+  </Folder>
+  <Folder Name="/src/Application/">
+    <Project Path="src/Application/DiAvto.Application/DiAvto.Application.csproj" />
+  </Folder>
+  <Folder Name="/src/Infrastructure/">
+    <Project Path="src/Infrastructure/DiAvto.Infrastructure/DiAvto.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Presentation/">
+    <Project Path="src/Presentation/DiAvto.UI/DiAvto.UI.csproj" />
+    <Project Path="src/Presentation/DiAvto.MainSite/DiAvto.MainSite.csproj" />
+    <Project Path="src/Presentation/DiAvto.ManagerSite/DiAvto.ManagerSite.csproj" />
+  </Folder>
+  <Folder Name="/src/Tests/">
+    <Project Path="src/Tests/DiAvto.Tests/DiAvto.Tests.csproj" />
+  </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/DiAvto.MigrateLegacy/DiAvto.MigrateLegacy.csproj" />
     <Project Path="tools/DiAvto.Seed/DiAvto.Seed.csproj" />
   </Folder>
-  <Project Path="src/Application/DiAvto.Application/DiAvto.Application.csproj" />
-  <Project Path="src/Infrastructure/DiAvto.Infrastructure/DiAvto.Infrastructure.csproj" />
-  <Project Path="src/Presents/DiAvto.UI/DiAvto.UI.csproj" />
-  <Project Path="src/Presents/DiAvto.Site/DiAvto.Site.csproj" />
-  <Project Path="src/Presents/DiAvto.Admin/DiAvto.Admin.csproj" />
-  <Project Path="src/Tests/DiAvto.Tests/DiAvto.Tests.csproj" />
 </Solution>

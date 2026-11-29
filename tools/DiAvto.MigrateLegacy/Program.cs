@@ -1,4 +1,4 @@
-﻿using DiAvto.Infrastructure.Persistence;
+using DiAvto.Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -96,7 +96,7 @@ await ExecuteAsync(connection, "DETACH DATABASE legacy;");
 await ExecuteAsync(connection, "PRAGMA foreign_keys = ON;");
 
 Console.WriteLine($"Готово. Таблиц скопировано: {copied}, пропущено: {skipped}.");
-Console.WriteLine("Публичный контент витрины загрузится при первом запуске DiAvto.Site.");
+Console.WriteLine("Публичный контент витрины загрузится при первом запуске DiAvto.MainSite.");
 return 0;
 
 static async Task<bool> LegacyTableExistsAsync(SqliteConnection connection, string table)

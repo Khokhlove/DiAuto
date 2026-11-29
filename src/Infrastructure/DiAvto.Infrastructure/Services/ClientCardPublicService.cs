@@ -127,7 +127,8 @@ public sealed class ClientCardPublicService : IClientCardPublicService
             photos,
             specs,
             contactText,
-            siteName);
+            siteName,
+            listing.DescriptionRu);
     }
 
     private async Task<string> LoadSiteNameAsync(CancellationToken cancellationToken)

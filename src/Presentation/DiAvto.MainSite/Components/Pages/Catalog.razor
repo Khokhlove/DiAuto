@@ -1,0 +1,70 @@
+@page "/catalog"
+@rendermode InteractiveServer
+@inject IShowcaseCarService Cars
+
+<PageTitle>Каталог автомобилей — ДИ.авто</PageTitle>
+
+<section class="page-head">
+    <div class="container">
+        <span class="eyebrow">Каталог</span>
+        <h1>Автомобили из Азии</h1>
+        <p>Подберите автомобиль по стране и названию. Цена указана под ключ и уточняется при заказе.</p>
+    </div>
+</section>
+
+<section class="section">
+    <div class="container">
+        <div class="catalog-toolbar">
+            <div class="catalog-tabs">
+                @foreach (var country in Countries)
+                {
+                    <button type="button" class="btn btn-outline @(_country == country ? "active" : "")"
+                            @onclick="() => SelectCountry(country)">@country</button>
+                }
+            </div>
+            <input class="input catalog-search" @bind="_search" @bind:event="oninput"
+                   placeholder="Марка или модель" aria-label="Поиск по каталогу" />
+        </div>
+
+        @if (_loading)
+        {
+            <div class="catalog-empty">Загружаем автомобили…</div>
+        }
+        else if (Filtered.Count == 0)
+        {
+            <div class="catalog-empty">Ничего не найдено. Измените страну или поиск.</div>
+        }
+        else
+        {
+            <div class="car-grid">
+                @foreach (var car in Filtered)
+                {
+                    <CarCard Car="car" />
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    private static readonly string[] Countries = ["Все", "Китай", "Корея", "Япония"];
+    private List<ShowcaseCarDto> _all = [];
+    private string _country = "Все";
+    private string _search = "";
+    private bool _loading = true;
+
+    private List<ShowcaseCarDto> Filtered => _all
+        .Where(x => _country == "Все" || string.Equals(x.Country, _country, StringComparison.OrdinalIgnoreCase))
+        .Where(x => string.IsNullOrWhiteSpace(_search)
+                    || x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                    || x.Make.Contains(_search, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _all = (await Cars.GetPublishedAsync(new ShowcaseCarFilter { Take = 500 })).ToList();
+        _loading = false;
+    }
+
+    private void SelectCountry(string country) => _country = country;
+}

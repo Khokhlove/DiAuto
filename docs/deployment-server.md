@@ -12,26 +12,31 @@
 | База данных | `/opt/diavto/Data/diavto.db` |
 | Часовой пояс | `Asia/Krasnoyarsk` (UTC+7) |
 
-## Текущее состояние
+## Контур приложений
 
-На сервере пока работает старый `DiAvto.Web` (`diavto.service`, порт 80). Новый контур — две службы `diavto-site` (8080) и `diavto-admin` (8081) за Nginx — ещё не развёрнут.
+| Компонент | Служба | Порт | Каталог |
+|---|---|---|---|
+| Основной сайт | `diavto-main` | `8080` | `/opt/diavto/main` |
+| Сайт менеджеров | `diavto-manager` | `8081` | `/opt/diavto/manager` |
 
-Перед первым запуском нового контура:
+## Переход со старого контура
+
+На сервере может работать старый `DiAvto.Web` (`diavto.service`, порт 80). Перед первым запуском нового контура:
 
 1. Остановить и отключить `diavto.service`.
 2. Сохранить старую БД в `/opt/diavto/backups`.
-3. Убрать старый файл `/opt/diavto/Data/diavto.db` из рабочего пути.
-4. Запустить `diavto-admin`, затем `diavto-site` — они создадут новую схему.
+3. Убрать старый файл `/opt/diavto/Data/diavto.db` из рабочего пути или перенести данные.
+4. Запустить `diavto-manager`, затем `diavto-main` — они создадут новую схему.
 
 Старая база несовместима с новой историей миграций EF Core. Подробности и команды — в разделе «Первый деплой поверх старого приложения» файла [deployment.md](deployment.md).
 
 ## Управление
 
 ```bash
-systemctl status diavto-site diavto-admin
-systemctl restart diavto-admin diavto-site
-journalctl -u diavto-site -f
-journalctl -u diavto-admin -f
+systemctl status diavto-main diavto-manager
+systemctl restart diavto-manager diavto-main
+journalctl -u diavto-main -f
+journalctl -u diavto-manager -f
 ```
 
 Проверка:

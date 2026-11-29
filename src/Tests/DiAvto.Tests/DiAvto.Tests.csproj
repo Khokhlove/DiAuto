@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <RootNamespace>DiAvto.Tests</RootNamespace>
@@ -17,7 +17,7 @@
     <ProjectReference Include="..\..\Application\DiAvto.Application\DiAvto.Application.csproj" />
     <ProjectReference Include="..\..\Domain\DiAvto.Domain\DiAvto.Domain.csproj" />
     <ProjectReference Include="..\..\Infrastructure\DiAvto.Infrastructure\DiAvto.Infrastructure.csproj" />
-    <ProjectReference Include="..\..\Presents\DiAvto.UI\DiAvto.UI.csproj" />
+    <ProjectReference Include="..\..\Presentation\DiAvto.UI\DiAvto.UI.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\Infrastructure\DiAvto.Infrastructure\Seed\showcase-seed.json"

@@ -1,0 +1,77 @@
+@page "/calculator"
+@rendermode InteractiveServer
+@inject ICreditCalculatorSettingsService SettingsService
+
+<PageTitle>Калькулятор автокредита — ДИ.авто</PageTitle>
+
+<section class="page-head">
+    <div class="container">
+        <span class="eyebrow">Калькулятор</span>
+        <h1>Калькулятор автокредита</h1>
+        <p>Предварительный ежемесячный платёж по аннуитетной схеме. Расчёт не является офертой.</p>
+    </div>
+</section>
+
+<section class="section">
+    <div class="container calc-v1">
+        <div class="lead-card calc-v1-form">
+            <div class="form-row">
+                <label>Стоимость автомобиля, ₽</label>
+                <input class="input" type="number" min="@_settings.MinAmount" max="@_settings.MaxAmount" step="50000"
+                       @bind="_amount" @bind:event="oninput" />
+            </div>
+            <div class="form-row">
+                <label>Первоначальный взнос: @_downPercent.ToString("0")%</label>
+                <input type="range" min="@_settings.MinDownPaymentPercent" max="@_settings.MaxDownPaymentPercent" step="5"
+                       @bind="_downPercent" @bind:event="oninput" />
+                <small class="muted">@SiteFormat.Money(_down)</small>
+            </div>
+            <div class="form-row">
+                <label>Срок кредита: @_term мес.</label>
+                <input type="range" min="@_settings.MinTermMonths" max="@_settings.MaxTermMonths" step="6"
+                       @bind="_term" @bind:event="oninput" />
+            </div>
+            <p class="muted">Ставка: @_settings.AnnualRatePercent.ToString("0.#")% годовых. @_settings.FormulaNote</p>
+        </div>
+
+        <div class="calc-v1-result">
+            <span class="eyebrow" style="color:#ff8a80">Предварительный расчёт</span>
+            <strong class="calc-v1-monthly">@SiteFormat.Money(_monthly)</strong>
+            <div class="calc-v1-row"><span>Стоимость</span><b>@SiteFormat.Money(_amount)</b></div>
+            <div class="calc-v1-row"><span>Первоначальный взнос</span><b>@SiteFormat.Money(_down)</b></div>
+            <div class="calc-v1-row"><span>Сумма кредита</span><b>@SiteFormat.Money(_principal)</b></div>
+            <div class="calc-v1-row"><span>Срок</span><b>@_term мес.</b></div>
+            <div class="calc-v1-row"><span>Переплата</span><b>@SiteFormat.Money(_overpayment)</b></div>
+            <a class="btn btn-primary btn-block" href="/contacts#lead">Оставить заявку</a>
+        </div>
+    </div>
+</section>
+
+@code {
+    private CreditCalculatorSettings _settings = CreditCalculatorSettings.Default;
+    private decimal _amount;
+    private decimal _downPercent;
+    private int _term;
+
+    private decimal _down => Math.Round(_amount * _downPercent / 100m, 0);
+    private decimal _principal => Math.Max(0m, _amount - _down);
+    private decimal _monthly => CalculateMonthly(_principal, _settings.AnnualRatePercent, _term);
+    private decimal _overpayment => Math.Max(0m, _monthly * _term - _principal);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _settings = await SettingsService.GetAsync();
+        _amount = Math.Clamp(2_500_000m, _settings.MinAmount, _settings.MaxAmount);
+        _downPercent = Math.Clamp(20m, _settings.MinDownPaymentPercent, _settings.MaxDownPaymentPercent);
+        _term = Math.Clamp(_settings.DefaultTermMonths, _settings.MinTermMonths, _settings.MaxTermMonths);
+    }
+
+    private static decimal CalculateMonthly(decimal principal, decimal annualRatePercent, int months)
+    {
+        if (principal <= 0 || months <= 0) return 0m;
+        var monthlyRate = annualRatePercent / 100m / 12m;
+        if (monthlyRate <= 0) return Math.Round(principal / months, 0);
+        var factor = (decimal)Math.Pow((double)(1m + monthlyRate), -months);
+        return Math.Round(principal * monthlyRate / (1m - factor), 0);
+    }
+}

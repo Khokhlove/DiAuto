@@ -1,0 +1,53 @@
+<div class="year-range-slider">
+    <div class="year-range-values">
+        <span>Год от <strong>@From</strong></span>
+        <span>Год до <strong>@To</strong></span>
+    </div>
+    <div class="year-range-controls" style="--from:@FromPercent%;--to:@ToPercent%">
+        <input type="range" min="@Min" max="@Max" step="1" value="@From"
+               aria-label="Год от" @oninput="OnFromInput" />
+        <input type="range" min="@Min" max="@Max" step="1" value="@To"
+               aria-label="Год до" @oninput="OnToInput" />
+    </div>
+    <div class="year-range-labels"><span>@Min</span><span>@Max</span></div>
+</div>
+
+@code {
+    [Parameter] public int Min { get; set; } = 1990;
+    [Parameter] public int Max { get; set; } = DateTime.Now.Year;
+    [Parameter] public int From { get; set; }
+    [Parameter] public int To { get; set; }
+    [Parameter] public EventCallback<int> FromChanged { get; set; }
+    [Parameter] public EventCallback<int> ToChanged { get; set; }
+
+    private string FromPercent => Percent(From);
+    private string ToPercent => Percent(To);
+
+    private string Percent(int value)
+    {
+        var span = Math.Max(1, Max - Min);
+        return ((value - Min) * 100 / span).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    }
+
+    private async Task OnFromInput(ChangeEventArgs args)
+    {
+        if (!int.TryParse(args.Value?.ToString(), out var value))
+        {
+            return;
+        }
+
+        var next = Math.Clamp(value, Min, To);
+        await FromChanged.InvokeAsync(next);
+    }
+
+    private async Task OnToInput(ChangeEventArgs args)
+    {
+        if (!int.TryParse(args.Value?.ToString(), out var value))
+        {
+            return;
+        }
+
+        var next = Math.Clamp(value, From, Max);
+        await ToChanged.InvokeAsync(next);
+    }
+}

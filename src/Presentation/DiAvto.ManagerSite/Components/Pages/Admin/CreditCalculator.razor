@@ -1,0 +1,151 @@
+@page "/admin/credit-calculator"
+@attribute [Authorize(Policy = "AdminPage.sitecontent")]
+@rendermode InteractiveServer
+@inject AppSettingsService Settings
+@inject AuditService Audit
+
+<PageTitle>Калькулятор автокредита — DiAvto · Кабинет менеджера</PageTitle>
+
+<PageHeader Eyebrow="Публичный сайт" Title="Калькулятор автокредита"
+            Description="Параметры расчёта на сайте. Формула аннуитетного платежа фиксирована, меняются ставка, взнос, срок и диапазоны.">
+    <Actions>
+        <a class="btn btn-outline-secondary btn-sm" href="/calculator" target="_blank">Открыть на сайте ↗</a>
+    </Actions>
+</PageHeader>
+
+@if (_message is not null)
+{
+    <div class="alert alert-success" role="alert">@_message</div>
+}
+@if (_error is not null)
+{
+    <div class="alert alert-danger" role="alert">@_error</div>
+}
+
+<section class="panel">
+    <div class="panel-head">
+        <div><span class="eyebrow">Параметры</span><h2>Условия расчёта</h2></div>
+        <button class="btn btn-primary btn-sm" @onclick="SaveAsync" disabled="@_saving">Сохранить</button>
+    </div>
+
+    <div class="form-grid">
+        <div class="form-field">
+            <label>Ставка, % годовых</label>
+            <input class="form-control" type="number" step="0.1" @bind="_annualRate" />
+        </div>
+        <div class="form-field">
+            <label>Срок по умолчанию, мес.</label>
+            <input class="form-control" type="number" @bind="_defaultTerm" />
+        </div>
+        <div class="form-field">
+            <label>Минимальный взнос, %</label>
+            <input class="form-control" type="number" step="1" @bind="_minDown" />
+        </div>
+        <div class="form-field">
+            <label>Максимальный взнос, %</label>
+            <input class="form-control" type="number" step="1" @bind="_maxDown" />
+        </div>
+        <div class="form-field">
+            <label>Минимальный срок, мес.</label>
+            <input class="form-control" type="number" @bind="_minTerm" />
+        </div>
+        <div class="form-field">
+            <label>Максимальный срок, мес.</label>
+            <input class="form-control" type="number" @bind="_maxTerm" />
+        </div>
+        <div class="form-field">
+            <label>Минимальная стоимость, ₽</label>
+            <input class="form-control" type="number" step="50000" @bind="_minAmount" />
+        </div>
+        <div class="form-field">
+            <label>Максимальная стоимость, ₽</label>
+            <input class="form-control" type="number" step="50000" @bind="_maxAmount" />
+        </div>
+        <div class="form-field span-2">
+            <label>Пояснение к формуле для клиента</label>
+            <textarea class="form-control" rows="3" @bind="_formulaNote"></textarea>
+            <small class="field-help">Показывается под калькулятором. Например: «Аннуитетный платёж...».</small>
+        </div>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="panel-head"><div><span class="eyebrow">Как считается</span><h2>Формула</h2></div></div>
+    <p class="aside-note">
+        Ежемесячный платёж = P × r / (1 − (1 + r)<sup>−n</sup>), где P — сумма кредита,
+        r — месячная ставка (годовая ставка / 12 / 100), n — срок в месяцах.
+        Первоначальный взнос = стоимость × процент взноса.
+    </p>
+</section>
+
+@code {
+    private bool _saving;
+    private string? _message;
+    private string? _error;
+
+    private decimal _annualRate;
+    private decimal _minDown;
+    private decimal _maxDown;
+    private int _minTerm;
+    private int _maxTerm;
+    private int _defaultTerm;
+    private decimal _minAmount;
+    private decimal _maxAmount;
+    private string _formulaNote = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var d = CreditCalculatorSettings.Default;
+        _annualRate = await GetDecimal("CreditCalculator.AnnualRatePercent", d.AnnualRatePercent);
+        _minDown = await GetDecimal("CreditCalculator.MinDownPaymentPercent", d.MinDownPaymentPercent);
+        _maxDown = await GetDecimal("CreditCalculator.MaxDownPaymentPercent", d.MaxDownPaymentPercent);
+        _minTerm = await GetInt("CreditCalculator.MinTermMonths", d.MinTermMonths);
+        _maxTerm = await GetInt("CreditCalculator.MaxTermMonths", d.MaxTermMonths);
+        _defaultTerm = await GetInt("CreditCalculator.DefaultTermMonths", d.DefaultTermMonths);
+        _minAmount = await GetDecimal("CreditCalculator.MinAmount", d.MinAmount);
+        _maxAmount = await GetDecimal("CreditCalculator.MaxAmount", d.MaxAmount);
+        _formulaNote = await Settings.GetAsync("CreditCalculator.FormulaNote", d.FormulaNote);
+    }
+
+    private async Task<decimal> GetDecimal(string key, decimal fallback) =>
+        decimal.TryParse(
+            await Settings.GetAsync(key, ""),
+            System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var value)
+            ? value
+            : fallback;
+
+    private async Task<int> GetInt(string key, int fallback) =>
+        int.TryParse(await Settings.GetAsync(key, ""), out var value) ? value : fallback;
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _message = null;
+        _error = null;
+
+        try
+        {
+            await Settings.SetAsync("CreditCalculator.AnnualRatePercent", _annualRate.ToString(System.Globalization.CultureInfo.InvariantCulture), "Ставка автокредита, % годовых");
+            await Settings.SetAsync("CreditCalculator.MinDownPaymentPercent", _minDown.ToString(System.Globalization.CultureInfo.InvariantCulture), "Минимальный первоначальный взнос, %");
+            await Settings.SetAsync("CreditCalculator.MaxDownPaymentPercent", _maxDown.ToString(System.Globalization.CultureInfo.InvariantCulture), "Максимальный первоначальный взнос, %");
+            await Settings.SetAsync("CreditCalculator.MinTermMonths", _minTerm.ToString(), "Минимальный срок кредита, мес.");
+            await Settings.SetAsync("CreditCalculator.MaxTermMonths", _maxTerm.ToString(), "Максимальный срок кредита, мес.");
+            await Settings.SetAsync("CreditCalculator.DefaultTermMonths", _defaultTerm.ToString(), "Срок по умолчанию, мес.");
+            await Settings.SetAsync("CreditCalculator.MinAmount", _minAmount.ToString(System.Globalization.CultureInfo.InvariantCulture), "Минимальная стоимость автомобиля, ₽");
+            await Settings.SetAsync("CreditCalculator.MaxAmount", _maxAmount.ToString(System.Globalization.CultureInfo.InvariantCulture), "Максимальная стоимость автомобиля, ₽");
+            await Settings.SetAsync("CreditCalculator.FormulaNote", _formulaNote, "Пояснение к формуле расчёта");
+            await Audit.LogAsync("calculator.save", "Параметры калькулятора автокредита сохранены.");
+            _message = "Параметры калькулятора сохранены.";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

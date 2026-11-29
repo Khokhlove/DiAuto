@@ -152,6 +152,9 @@ namespace DiAvto.Infrastructure.Persistence.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("DescriptionRu")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Displacement")
                         .HasColumnType("TEXT");
 

@@ -1,0 +1,162 @@
+@page "/index/v2"
+@layout DiAvto.MainSite.Components.Layout.V2Layout
+@inject IShowcaseCarService Cars
+
+<PageTitle>ДИ.авто — автомобили из Азии под ключ</PageTitle>
+
+<div class="hero">
+    <div class="wrap">
+        <div class="hero-grid">
+            <div>
+                <div class="eyebrow">Япония · Китай · Корея</div>
+                <span class="pill">Доставка по всей России</span>
+                <h1>Ваш автомобиль<br />из Азии.<br /><em>Под ключ.</em></h1>
+                <p>Подберём, проверим и привезём автомобиль в ваш город. С понятной сметой и ответственностью по договору.</p>
+                <div class="hero-actions">
+                    <a class="btn" href="/index/v2/catalog">Смотреть автомобили ↗</a>
+                    <a class="btn outline" href="/index/v2/calculator">Рассчитать автокредит</a>
+                </div>
+                <div class="hero-meta">Головной офис — Красноярск · Офисы в Хабаровске и Санкт-Петербурге</div>
+            </div>
+            <div class="hero-picture">
+                <img class="hero-picture-img" src="/images/v2/image-1.jpg" alt="Автомобиль из Азии" />
+                <div class="image-label">Автомобили из Азии с проверкой и доставкой</div>
+                <div class="hero-float">
+                    <div>
+                        <strong>От выбора до ваших ключей</strong>
+                        <small>Проверка · покупка · оформление · доставка</small>
+                    </div>
+                    <a aria-label="Перейти в каталог" class="arrow" href="/index/v2/catalog">↗</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="hero-features">
+            <div><b><span class="red">01 /</span> Аккредитив ВТБ</b><p>Без задатка компании. Раскрытие по условиям сделки.</p></div>
+            <div><b><span class="red">02 /</span> Автокредит</b><p>Помощь с заявкой и отсроченным оформлением залога.</p></div>
+            <div><b><span class="red">03 /</span> Прозрачная смета</b><p>Автомобиль, доставка, таможня и оформление — в одном расчёте.</p></div>
+            <div><b><span class="red">04 /</span> Подготовка в Азии</b><p>Защита и комфорт для климата вашего региона.</p></div>
+        </div>
+    </div>
+</div>
+
+<section>
+    <div class="wrap">
+        <div class="heading">
+            <h2>Выберите свой следующий шаг</h2>
+            <a class="section-link" href="/contacts">Задать вопрос ↗</a>
+        </div>
+        <div class="grid3">
+            <a class="card route-card" href="/index/v2/catalog">
+                <div><span class="route-label">01 / Выбор</span><h3>Китай, Япония или Корея</h3><p class="tiny">Три направления, разные бюджеты и прозрачная структура сметы.</p></div>
+                <span class="section-link">Смотреть автомобили ↗</span>
+            </a>
+            <a class="card route-card" href="/index/v2/calculator">
+                <div><span class="route-label">02 / Расчёт</span><h3>Калькулятор автокредита</h3><p class="tiny">Стоимость, взнос и срок. Сразу видно ежемесячный платёж.</p></div>
+                <span class="section-link">Рассчитать платёж ↗</span>
+            </a>
+            <a class="card route-card" href="/stages-of-work">
+                <div><span class="route-label">03 / Покупка</span><h3>Четыре решения для покупки</h3><p class="tiny">Аккредитив, автокредит, рассрочка и трейд-ин.</p></div>
+                <span class="section-link">Как проходит покупка ↗</span>
+            </a>
+            <a class="card route-card" href="/about">
+                <div><span class="route-label">04 / Комфорт</span><h3>Подготовка ещё в Азии</h3><p class="tiny">Антикор, плёнка, подогревы и другие услуги до отправки.</p></div>
+                <span class="section-link">Подробнее о компании ↗</span>
+            </a>
+            <a class="card route-card" href="/about">
+                <div><span class="route-label">05 / Ответственность</span><h3>Не слова. Условия договора.</h3><p class="tiny">Проверка, согласование состояния и страхование до получения.</p></div>
+                <span class="section-link">Гарантии и условия ↗</span>
+            </a>
+            <a class="card route-card" href="/contacts">
+                <div><span class="route-label">06 / География</span><h3>Доставка по всей России</h3><p class="tiny">Согласуем маршрут и стоимость до вашего города.</p></div>
+                <span class="section-link">Офисы и контакты ↗</span>
+            </a>
+        </div>
+    </div>
+</section>
+
+@if (_featured.Count > 0)
+{
+    <section class="soft">
+        <div class="wrap">
+            <div class="heading">
+                <div>
+                    <div class="eyebrow">Каталог</div>
+                    <h2>Автомобили, которые уже можно выбрать</h2>
+                    <p class="sub">Реальные предложения из Китая, Кореи и Японии с ценой под ключ.</p>
+                </div>
+                <a class="section-link" href="/index/v2/catalog">Все автомобили ↗</a>
+            </div>
+            <div class="grid3">
+                @foreach (var car in _featured)
+                {
+                    <article class="card car">
+                        <a href="/index/v2/catalog/@car.Id" class="car-visual">
+                            <img class="v2-car-photo" src="@car.MainImageUrl" alt="@car.Name" loading="lazy" referrerpolicy="no-referrer" />
+                            <span class="car-badge">@car.Country</span>
+                        </a>
+                        <div class="car-body">
+                            <h3><a href="/index/v2/catalog/@car.Id">@car.Name</a></h3>
+                            <div class="spec">@car.Year · @car.Engine · @car.Transmission · @car.Drive</div>
+                            <div class="price">@SiteFormat.Money(car.PriceRub)</div>
+                            <div class="spec">Цена под ключ · уточняется при заказе</div>
+                            <div class="car-buttons">
+                                <a class="btn small" href="/index/v2/catalog/@car.Id">Подробнее</a>
+                                <a class="btn small max" href="/contacts#lead">Запросить</a>
+                            </div>
+                        </div>
+                    </article>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+<section class="trust-strip">
+    <div class="wrap">
+        <div class="heading">
+            <div><div class="eyebrow">Покупка под контролем</div><h2>Почему нам доверяют</h2><p class="sub">Не общие обещания, а понятный процесс и условия.</p></div>
+        </div>
+        <div class="grid3">
+            <article class="card"><h3>Проверка до покупки</h3><p class="sub">Согласуем состояние, фотографии и отчёт до решения о выкупе.</p></article>
+            <article class="card"><h3>Условия в договоре</h3><p class="sub">Фиксируем обязанности, стоимость и порядок расчётов.</p></article>
+            <article class="card"><h3>Доставка по России</h3><p class="sub">Согласуем маршрут и передачу автомобиля в вашем городе.</p></article>
+        </div>
+    </div>
+</section>
+
+<section class="soft">
+    <div class="wrap">
+        <div class="heading">
+            <div><div class="eyebrow">Одна команда — вся Россия</div><h2>Рядом, даже если далеко.</h2><p class="sub">Головной офис в Красноярске, офисы в Хабаровске и Санкт-Петербурге. Автомобиль привезём в согласованный город получения.</p></div>
+            <a class="section-link" href="/contacts">Офисы и контакты ↗</a>
+        </div>
+        <div class="grid3">
+            <article class="card"><div class="tag">Красноярск</div><h3>Головной офис</h3><p class="sub">ул. Вавилова, 2а, офис 306/1</p></article>
+            <article class="card"><div class="tag">Хабаровск</div><h3>Офис</h3><p class="sub">ул. Хабаровская, 15в, ТЦ «МИРЭКС», 2 этаж</p></article>
+            <article class="card"><div class="tag">Санкт-Петербург</div><h3>Офис</h3><p class="sub">Малый проспект В.О., д. 57, корп. 4, лит. Ж</p></article>
+        </div>
+    </div>
+</section>
+
+<section class="page-cta">
+    <div class="wrap">
+        <div>
+            <div class="eyebrow">От вопроса к вашему автомобилю</div>
+            <h2>Давайте обсудим ваш запрос</h2>
+        </div>
+        <div>
+            <p class="sub">Уточним бюджет, город получения и удобный способ покупки.</p>
+            <a class="btn" href="/contacts#lead">Оставить заявку</a>
+        </div>
+    </div>
+</section>
+
+@code {
+    private IReadOnlyList<ShowcaseCarDto> _featured = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _featured = await Cars.GetPublishedAsync(new ShowcaseCarFilter { Take = 3 });
+    }
+}

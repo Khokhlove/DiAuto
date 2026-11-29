@@ -46,6 +46,9 @@ public class CarListing
 
     public string? Description { get; set; }
 
+    /// <summary>Автоматический перевод комментария продавца на русский.</summary>
+    public string? DescriptionRu { get; set; }
+
     public bool IsNewEnergy { get; set; }
 
     public string? PublishedAtText { get; set; }

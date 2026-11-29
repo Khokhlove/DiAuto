@@ -2,8 +2,6 @@ namespace DiAvto.Application.Content;
 
 public sealed record SiteNavLink(string Label, string Url);
 
-public sealed record SiteStat(string Value, string Label);
-
 public sealed record HeroSlide(string ImageUrl, string Title, string Subtitle);
 
 public sealed record PartnerPlatform(string Name, string LogoUrl, string Url);
@@ -42,19 +40,12 @@ public static class SiteContent
     public static IReadOnlyList<SiteNavLink> NavLinks { get; } =
     [
         new("Каталог", "/catalog"),
+        new("Калькулятор", "/calculator"),
         new("Этапы работы", "/stages-of-work"),
         new("Автокредит", "/auto-credit"),
         new("Отзывы", "/reviews"),
         new("О нас", "/about"),
         new("Контакты", "/contacts")
-    ];
-
-    public static IReadOnlyList<SiteStat> Stats { get; } =
-    [
-        new("450+", "Автомобилей доставлено"),
-        new("5", "Лет на рынке"),
-        new("190+", "Довольных клиентов"),
-        new("3", "Офиса в РФ")
     ];
 
     public static IReadOnlyList<HeroSlide> HeroSlides { get; } =
@@ -140,7 +131,7 @@ public static class SiteContent
     [
         new("Encar", "/images/platforms/encar.webp", "https://www.encar.com/index.do"),
         new("KB Cha Cha Cha", "/images/platforms/kbchachacha.webp", "https://www.kbchachacha.com/"),
-        new("Che168", "/images/platforms/che168.webp", "https://www.che168.com/shangqiu/"),
+        new("Che168", "/images/platforms/che168.webp", "https://m.che168.com/"),
         new("Dongchedi", "/images/platforms/dongchedi.webp", "https://www.dongchedi.com/"),
         new("K-Car", "/images/platforms/kcar.webp", "https://www.kcar.com/")
     ];
