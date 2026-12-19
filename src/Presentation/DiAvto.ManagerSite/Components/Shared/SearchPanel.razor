@@ -244,7 +244,7 @@
                 @if (_busy)
                 {
                     <span class="spinner"></span>
-                    <span>Ищем на che168…</span>
+                    <span>Ищем на @SourceShortName…</span>
                 }
                 else
                 {
@@ -326,8 +326,27 @@
             .OrderBy(x => x.Label)
             .ToList();
 
+    private string SourceShortName
+    {
+        get
+        {
+            var name = SourceSite?.Name ?? "площадке";
+            var separator = name.IndexOf('·');
+            return separator > 0 ? name[..separator].Trim() : name;
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        if (SourceSite is not null)
+        {
+            var localCurrency = SourceCurrencies.ForSourceKey(SourceSite.Key);
+            if (!string.Equals(BudgetState.LocalCurrency, localCurrency, StringComparison.OrdinalIgnoreCase))
+            {
+                BudgetState.SwitchLocalCurrency(localCurrency, BudgetState.Rates);
+            }
+        }
+
         SyncBudgetFromFilters();
         await LoadBrandsAsync();
     }
@@ -460,6 +479,7 @@
             DeliveryFromVladivostokTariffId = IdOrNull(BudgetState.DeliveryFromVladivostokTariffId),
             DeliveryToVladivostokAmount = BudgetState.DeliveryToVladivostokAmount,
             DeliveryToVladivostokCurrency = BudgetState.DeliveryToVladivostokCurrency,
+            LocalCurrency = SourceCurrencies.ForSourceKey(SourceSite?.Key),
             EngineCc = BudgetState.EngineCc,
             PowerHp = BudgetState.PowerHp,
             VehicleYear = BudgetState.VehicleYear,
@@ -569,7 +589,7 @@
             return series.Pinyin;
         }
 
-        return $"Модель #{series.Id}";
+        return !string.IsNullOrWhiteSpace(series.Name) ? series.Name : $"Модель #{series.Id}";
     }
 
     private static string BrandLabel(Brand brand)
@@ -580,12 +600,15 @@
         }
 
         var translated = CarSpecTranslator.TranslateBrand(brand.Name);
-        if (!string.IsNullOrWhiteSpace(translated))
+        if (!string.IsNullOrWhiteSpace(translated) &&
+            !string.Equals(translated, brand.Name, StringComparison.Ordinal))
         {
             return translated;
         }
 
-        return string.IsNullOrWhiteSpace(brand.NameLatin) ? "Бренд" : brand.NameLatin;
+        return !string.IsNullOrWhiteSpace(brand.NameLatin)
+            ? brand.NameLatin
+            : !string.IsNullOrWhiteSpace(brand.Name) ? brand.Name : "Бренд";
     }
 
     private static int? IdOrNull(int id) => id > 0 ? id : null;

@@ -20,6 +20,7 @@ else
 {
     var cheapest = _request.Items.Where(x => x.Tier == ResultTier.Cheapest).OrderBy(x => x.Rank).ToList();
     var expensive = _request.Items.Where(x => x.Tier == ResultTier.MostExpensive).OrderBy(x => x.Rank).ToList();
+    var localCurrency = SourceCurrencies.ForSourceKey(_request.SourceSite.Key);
 
     <PageHeader Eyebrow="Поиск" Title="@PageTitleText"
                 Description="@($"ID запроса: {_request.PublicId} · создан {DisplayFormat.Date(_request.CreatedAt)}")">
@@ -42,7 +43,7 @@ else
     <div class="detail-summary-grid">
         <div class="summary-item"><span>Статус</span><strong><StatusBadge Status="_request.Status" /></strong><small>@(_request.CompletedAt is null ? "—" : DisplayFormat.Date(_request.CompletedAt.Value))</small></div>
         <div class="summary-item"><span>Результатов</span><strong>@_request.ResultCount</strong><small>карточек</small></div>
-        <div class="summary-item"><span>Курс снимка</span><strong>@DisplayFormat.RubRate(_request.ExchangeRate)</strong><small>наценка @DisplayFormat.Percent(_request.MarkupPercent)</small></div>
+        <div class="summary-item"><span>Курс снимка</span><strong>1 @SourceCurrencies.NameRu(localCurrency) = @DisplayFormat.RubRate(_request.ExchangeRate)</strong><small>наценка @DisplayFormat.Percent(_request.MarkupPercent)</small></div>
         <div class="summary-item"><span>Источник</span><strong>@_request.SourceSite.Name</strong><small>@_request.SourceSite.Key</small></div>
     </div>
 
@@ -62,7 +63,7 @@ else
             {
                 <div><span>Мощность</span><strong>@RangeText(_criteria?.PowerHpFrom, _criteria?.PowerHpTo, " л.с.")</strong></div>
             }
-            <div><span>Цена</span><strong>@DisplayFormat.PriceRange(_request.PriceFromCny, _request.PriceToCny)</strong></div>
+            <div><span>Цена</span><strong>@DisplayFormat.PriceRange(_request.PriceFromCny, _request.PriceToCny, localCurrency)</strong></div>
             <div><span>Пробег</span><strong>@(_request.MileageMaxKm is null ? "Без ограничения" : $"до {DisplayFormat.Mileage(_request.MileageMaxKm)}")</strong></div>
             <div><span>Создан</span><strong>@DisplayFormat.Date(_request.CreatedAt)</strong></div>
         </div>
@@ -87,7 +88,7 @@ else
             <div class="car-grid">
                 @foreach (var item in cheapest)
                 {
-                    <CarCard Listing="item.CarListing" Tier="item.Tier" Rank="item.Rank" PriceCny="item.PriceCny" PriceRub="item.PriceRub" />
+                    <CarCard Listing="item.CarListing" Tier="item.Tier" Rank="item.Rank" PriceCny="item.PriceCny" PriceRub="item.PriceRub" Currency="@localCurrency" />
                 }
             </div>
         </section>
@@ -106,7 +107,7 @@ else
             <div class="car-grid">
                 @foreach (var item in expensive)
                 {
-                    <CarCard Listing="item.CarListing" Tier="item.Tier" Rank="item.Rank" PriceCny="item.PriceCny" PriceRub="item.PriceRub" />
+                    <CarCard Listing="item.CarListing" Tier="item.Tier" Rank="item.Rank" PriceCny="item.PriceCny" PriceRub="item.PriceRub" Currency="@localCurrency" />
                 }
             </div>
         </section>
@@ -124,7 +125,7 @@ else
         <div class="table-wrap">
             <table class="data-table table-cards">
                 <thead>
-                    <tr><th>Тир</th><th>#</th><th>ID источника</th><th>Название</th><th>Цена, юани</th><th>Цена, рубли</th><th>Ссылка</th></tr>
+                    <tr><th>Тир</th><th>#</th><th>ID источника</th><th>Название</th><th>Цена, @localCurrency</th><th>Цена, рубли</th><th>Ссылка</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var item in _request.Items.OrderBy(x => x.Tier).ThenBy(x => x.Rank))
@@ -135,7 +136,7 @@ else
                             <td data-label="#">@item.Rank</td>
                             <td class="mono" data-label="ID источника">@item.CarListing.ExternalId</td>
                             <td data-label="Название">@CarSpecTranslator.BuildTitle(item.CarListing.BrandName, item.CarListing.SeriesName, item.CarListing.Year, item.CarListing.Displacement, item.CarListing.Gearbox, item.CarListing.Title)</td>
-                            <td data-label="Цена, юани">@DisplayFormat.Cny(item.PriceCny)</td>
+                            <td data-label="Цена, @localCurrency">@DisplayFormat.Money(item.PriceCny, localCurrency)</td>
                             <td data-label="Цена, рубли">@DisplayFormat.Rub(item.PriceRub)</td>
                             <td data-label="Ссылка">
                                 <div class="table-actions">

@@ -38,8 +38,8 @@
             <div class="form-field">
                 <label>Валюта бюджета</label>
                 <div class="segmented" role="group" aria-label="Валюта бюджета">
-                    <button type="button" class="@(State.Currency == PriceCurrency.Cny ? "active" : "")"
-                            @onclick="() => SetCurrency(PriceCurrency.Cny)">Юани</button>
+                    <button type="button" class="@(State.Currency != PriceCurrency.Rub ? "active" : "")"
+                            @onclick="() => SetCurrency(LocalPriceCurrency)">@LocalCurrencyPlural</button>
                     <button type="button" class="@(State.Currency == PriceCurrency.Rub ? "active" : "")"
                             @onclick="() => SetCurrency(PriceCurrency.Rub)">Рубли</button>
                 </div>
@@ -89,9 +89,11 @@
             <div class="form-field">
                 <label for="deliveryCurrency">Валюта доставки</label>
                 <select id="deliveryCurrency" class="form-select" @bind="State.DeliveryToVladivostokCurrency">
+                    <option value="@State.LocalCurrency">@LocalCurrencyTitle (валюта источника)</option>
                     <option value="CNY">Юань</option>
                     <option value="JPY">Иена</option>
                     <option value="KRW">Вона</option>
+                    <option value="RUB">Рубль</option>
                 </select>
             </div>
         </div>
@@ -132,7 +134,27 @@
 
     private SearchBudgetPlan? Plan => State.BuildPlan();
 
-    private string CurrencyWord => State.Currency == PriceCurrency.Rub ? "рублях" : "юанях";
+    private PriceCurrency LocalPriceCurrency => SourceCurrencies.ToPriceCurrency(State.LocalCurrency);
+
+    private string LocalCurrencyPlural => State.LocalCurrency switch
+    {
+        "JPY" => "Иены",
+        "KRW" => "Воны",
+        _ => "Юани"
+    };
+
+    private string LocalCurrencyTitle => State.LocalCurrency switch
+    {
+        "JPY" => "Иена",
+        "KRW" => "Вона",
+        _ => "Юань"
+    };
+
+    private string BudgetCurrencyCode => State.Currency == PriceCurrency.Rub
+        ? "RUB"
+        : SourceCurrencies.ToCurrencyCode(State.Currency);
+
+    private string CurrencyWord => SourceCurrencies.NameRuPluralLocative(BudgetCurrencyCode);
 
     protected override async Task OnInitializedAsync()
     {

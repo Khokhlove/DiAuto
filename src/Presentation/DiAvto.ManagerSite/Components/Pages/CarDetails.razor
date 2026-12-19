@@ -183,7 +183,7 @@ else
                     </dl>
 
                     <p class="aside-note">
-                        Мы показываем данные источника. Все фотографии и права на них принадлежат che168.com / Autohome.
+                        Мы показываем данные источника. Все фотографии и права на них принадлежат @_listing.SourceSite.Name.
                     </p>
 
                     <a class="btn btn-outline-secondary btn-block" href="@_listing.SourceSite.BaseUrl" target="_blank" rel="noopener noreferrer">
@@ -192,10 +192,10 @@ else
                 </div>
 
                 <div class="aside-card aside-price-card">
-                    <span>Цена в Китае</span>
-                    <strong>@DisplayFormat.Cny(_listing.PriceCny)</strong>
+                    <span>Цена в источнике (@LocalCurrency)</span>
+                    <strong>@DisplayFormat.Money(_listing.PriceCny, LocalCurrency)</strong>
                     <span>@DisplayFormat.Rub(_carPriceRub)</span>
-                    <small>Курс: 1 юань = @DisplayFormat.RubRate(_rate)</small>
+                    <small>Курс: 1 @SourceCurrencies.NameRu(LocalCurrency) = @DisplayFormat.RubRate(_rate)</small>
                 </div>
             </aside>
         </div>
@@ -222,6 +222,8 @@ else
     private decimal _rate;
     private decimal _markup;
     private string _sourceUrl = "/";
+
+    private string LocalCurrency => SourceCurrencies.ForSourceKey(_listing?.SourceSite?.Key);
 
     private string DisplayTitle => _listing is null
         ? "Автомобиль"
@@ -274,8 +276,9 @@ else
 
         var rates = await CurrencyService.GetRatesAsync(["CNY", "EUR", "JPY", "KRW"]);
         _markup = await CurrencyService.GetMarkupPercentAsync();
-        var effectiveCnyRate = PricingCalculator.EffectiveRate(rates["CNY"].Rate, _markup);
-        _rate = effectiveCnyRate;
+        var localCurrency = LocalCurrency;
+        var effectiveLocalRate = PricingCalculator.EffectiveRate(rates[localCurrency].Rate, _markup);
+        _rate = effectiveLocalRate;
 
         var activeTariffs = await TariffService.GetActiveAsync();
         var deliveryTariff = ServiceTariffPicker.PickBestMatch(
@@ -296,7 +299,7 @@ else
         var breakdown = ImportPricingCalculator.Calculate(new ImportPricingParameters
         {
             CarPrice = _listing.PriceCny,
-            CarCurrency = "CNY",
+            CarCurrency = localCurrency,
             DeliveryToVladivostokAmount = deliveryTariff?.AmountRub ?? 0m,
             DeliveryToVladivostokCurrency = "RUB",
             IncludeDeliveryToCity = false,
@@ -310,7 +313,7 @@ else
             BrokerLaboratoryRub = brokerTariff?.AmountRub ?? 140_000m,
             Rates = new ImportCurrencyRates
             {
-                CnyRub = effectiveCnyRate,
+                CnyRub = rates["CNY"].Rate,
                 EurRub = rates["EUR"].Rate,
                 JpyRub = rates["JPY"].Rate,
                 KrwRub = rates["KRW"].Rate

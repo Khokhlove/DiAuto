@@ -8,7 +8,7 @@
         <div>
             <span class="eyebrow">Японские аукционы</span>
             <h2>Поиск по Autolife Japan</h2>
-            <p>Лоты японских аукционов: год, двигатель, коробка, привод и пробег. Цены показываются, если аукцион отдаёт их публично.</p>
+            <p>Лоты японских аукционов: год, двигатель, коробка, привод, пробег и цены в иенах. Вход в Autolife выполняется автоматически.</p>
         </div>
         <div class="source-pill">
             <span class="source-pill-dot"></span>
@@ -17,7 +17,7 @@
     </div>
 
     <div class="alert alert-info" role="alert">
-        Autolife отдаёт цены только авторизованным пользователям. Без входа лоты доступны без цены — они всё равно попадут в сводную таблицу.
+        Цены аукциона доступны после входа в аккаунт Autolife. Если вход не выполнен, лоты всё равно попадут в сводную таблицу без цены.
     </div>
 
     @if (_error is not null)
@@ -135,8 +135,8 @@
                         <div class="japan-lot-price">
                             @if (lot.PriceJpy is > 0)
                             {
-                                <strong>@DisplayFormat.Number(lot.PriceJpy.Value) ¥</strong>
-                                <span>≈ @DisplayFormat.Rub(lot.PriceJpy.Value * _jpyRate * (1m + _markupPercent / 100m))</span>
+                                <strong>@DisplayFormat.Number(lot.PriceJpy.Value) ¥@(lot.PriceIsAverage ? " · средняя" : "")</strong>
+                                <span>@DisplayFormat.Rub(PricingCalculator.ToRub(lot.PriceJpy.Value, _jpyRate, _markupPercent))</span>
                             }
                             else
                             {

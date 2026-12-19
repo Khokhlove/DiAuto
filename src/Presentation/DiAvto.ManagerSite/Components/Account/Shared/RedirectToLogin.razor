@@ -12,8 +12,12 @@
             return;
         }
 
+        // ReturnUrl должен быть локальным (относительным), иначе после входа
+        // ASP.NET Identity пытается сделать Redirect на абсолютный URL и падает.
+        var relative = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        var localUrl = "/" + relative.TrimStart('/');
         NavigationManager.NavigateTo(
-            $"/Account/Login?returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}",
+            $"/Account/Login?returnUrl={Uri.EscapeDataString(localUrl)}",
             forceLoad: true);
     }
 }

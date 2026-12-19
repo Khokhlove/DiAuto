@@ -132,7 +132,7 @@
                             </td>
                             <td class="table-actions">
                                 <a href="@CardUrl(card)" target="_blank" rel="noopener noreferrer">Открыть</a>
-                                <button type="button" @onclick="() => CopyLinkAsync(card)">Копировать</button>
+                                <button type="button" data-copy-text="@CardUrl(card)" @onclick="() => CopyLinkAsync(card)">Копировать</button>
                                 <button type="button" class="@(card.IsActive ? "danger" : "")" @onclick="() => ToggleAsync(card)">
                                     @(card.IsActive ? "Отключить" : "Включить")
                                 </button>
@@ -213,14 +213,17 @@
 
     private async Task CopyLinkAsync(ClientCard card)
     {
+        _error = null;
         try
         {
-            await JS.InvokeVoidAsync("diavtoCopyText", CardUrl(card));
-            _message = "Ссылка скопирована в буфер обмена.";
+            var copied = await JS.InvokeAsync<bool>("diavtoCopyText", CardUrl(card));
+            _message = copied
+                ? "Ссылка скопирована в буфер обмена."
+                : "Браузер не разрешил копирование автоматически — откройте ссылку и скопируйте адрес из строки браузера.";
         }
-        catch (Exception ex)
+        catch
         {
-            _error = $"Не удалось скопировать ссылку: {ex.Message}";
+            _message = "Браузер не разрешил копирование автоматически — откройте ссылку и скопируйте адрес из строки браузера.";
         }
     }
 

@@ -1,33 +1,137 @@
 (function () {
     "use strict";
 
-    window.diavtoCopyText = function (text) {
-        if (navigator.clipboard && window.isSecureContext) {
-            return navigator.clipboard.writeText(text);
+    let lastSynchronousCopy = { text: null, at: 0 };
+
+    function fallbackCopy(text) {
+        try {
+            const textarea = document.createElement("textarea");
+            textarea.value = text;
+            textarea.setAttribute("readonly", "");
+            textarea.style.position = "fixed";
+            textarea.style.top = "0";
+            textarea.style.left = "-9999px";
+            textarea.style.opacity = "0";
+            const active = document.activeElement;
+            document.body.appendChild(textarea);
+            textarea.focus();
+            textarea.select();
+            textarea.setSelectionRange(0, text.length);
+            let copied = false;
+            try {
+                copied = document.execCommand("copy");
+            } catch (error) {
+                copied = false;
+            }
+            document.body.removeChild(textarea);
+            if (active && typeof active.focus === "function") {
+                try { active.focus(); } catch (error) { /* ignore */ }
+            }
+            return copied;
+        } catch (error) {
+            return false;
+        }
+    }
+
+    function rememberCopy(text) {
+        lastSynchronousCopy = { text: text, at: Date.now() };
+    }
+
+    // Если браузер запретил и Clipboard API, и execCommand, на мобильных
+    // используем системное меню «Поделиться» (там есть «Копировать»).
+    function shareText(text) {
+        if (!navigator.share) {
+            return Promise.resolve(false);
         }
 
-        return new Promise(function (resolve, reject) {
-            try {
-                const textarea = document.createElement("textarea");
-                textarea.value = text;
-                textarea.setAttribute("readonly", "");
-                textarea.style.position = "fixed";
-                textarea.style.opacity = "0";
-                document.body.appendChild(textarea);
-                textarea.select();
-                const copied = document.execCommand("copy");
-                document.body.removeChild(textarea);
+        return navigator.share({ title: "Ссылка на карточку", text: text })
+            .then(function () {
+                rememberCopy(text);
+                return true;
+            })
+            .catch(function () { return false; });
+    }
 
-                if (copied) {
-                    resolve();
-                } else {
-                    reject(new Error("copy failed"));
-                }
-            } catch (error) {
-                reject(error);
-            }
-        });
+    // Всегда возвращает Promise<boolean> и никогда не выбрасывает исключение наружу:
+    // при отказе Clipboard API (permission.writeText) пробуем document.execCommand("copy"),
+    // затем системное меню «Поделиться».
+    window.diavtoCopyText = function (text) {
+        if (lastSynchronousCopy.text === text && Date.now() - lastSynchronousCopy.at < 5000) {
+            return Promise.resolve(true);
+        }
+
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(text)
+                .then(function () {
+                    rememberCopy(text);
+                    return true;
+                })
+                .catch(function () {
+                    if (fallbackCopy(text)) {
+                        rememberCopy(text);
+                        return true;
+                    }
+                    return shareText(text);
+                });
+        }
+
+        if (fallbackCopy(text)) {
+            rememberCopy(text);
+            return Promise.resolve(true);
+        }
+
+        return shareText(text);
     };
+
+    // Копирование по клику на элемент с data-copy-text выполняется синхронно,
+    // прямо в обработчике клика браузера: Blazor Server теряет user activation
+    // за время SignalR-обмена, и тогда execCommand("copy") может не сработать.
+    document.addEventListener("click", function (event) {
+        const linkInput = event.target.closest(".copy-link-row input");
+        if (linkInput) {
+            // Тап по полю сразу выделяет ссылку — её можно скопировать вручную.
+            linkInput.focus();
+            if (typeof linkInput.select === "function") {
+                linkInput.select();
+            }
+        }
+
+        const button = event.target.closest("[data-copy-text]");
+        if (!button) {
+            return;
+        }
+
+        const text = button.getAttribute("data-copy-text") || "";
+        if (!text) {
+            return;
+        }
+
+        let copied = fallbackCopy(text);
+        if (copied) {
+            rememberCopy(text);
+            button.dataset.copyHandled = "1";
+            return;
+        }
+
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text)
+                .then(function () {
+                    rememberCopy(text);
+                    button.dataset.copyHandled = "1";
+                })
+                .catch(function () {
+                    shareText(text).then(function (shared) {
+                        button.dataset.copyHandled = shared ? "1" : "0";
+                    });
+                });
+        } else if (navigator.share) {
+            shareText(text).then(function (shared) {
+                button.dataset.copyHandled = shared ? "1" : "0";
+            });
+        } else {
+            button.dataset.copyHandled = "0";
+        }
+    }, true);
 
     const navToggle = document.querySelector("[data-nav-toggle]");
     const nav = document.getElementById("siteNav");

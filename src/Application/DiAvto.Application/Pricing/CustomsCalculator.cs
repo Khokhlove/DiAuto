@@ -77,7 +77,10 @@ public static class CustomsCalculator
         bool useResaleUtilization,
         decimal eurRubRate)
     {
-        if (customsValueRub <= 0 || engineCc <= 0 || powerHp <= 0 || eurRubRate <= 0)
+        // Для электромобиля объём двигателя = 0 — это норма, а не отсутствие данных.
+        // Для ДВС без объёма или мощности расчёт пошлины/утильсбора невозможен.
+        var missingEngine = !isElectric && engineCc <= 0;
+        if (customsValueRub <= 0 || powerHp <= 0 || eurRubRate <= 0 || missingEngine)
         {
             return new CustomsCalculation { CustomsValueRub = Math.Max(0m, customsValueRub) };
         }
@@ -91,7 +94,10 @@ public static class CustomsCalculator
 
         if (isLegalEntity)
         {
-            var duty = CalculateLegalDuty(customsValueRub, engineCc, age, isDiesel, eurRubRate);
+            // Электромобили не имеют объёма ДВС: пошлина считается только от стоимости.
+            var duty = isElectric
+                ? CalculateElectricDuty(customsValueRub)
+                : CalculateLegalDuty(customsValueRub, engineCc, age, isDiesel, eurRubRate);
             var excise = CalculateExcise(powerHp);
             var vat = Round((customsValueRub + duty + excise) * VatPercent / 100m);
             var total = Round(duty + excise + vat + resaleUtilization + fee);
@@ -113,7 +119,9 @@ public static class CustomsCalculator
             };
         }
 
-        var etsDuty = CalculateEtsDuty(customsValueRub, engineCc, age, eurRubRate);
+        var etsDuty = isElectric
+            ? CalculateElectricDuty(customsValueRub)
+            : CalculateEtsDuty(customsValueRub, engineCc, age, eurRubRate);
         var totalPersonal = Round(etsDuty + personalUtilization + fee);
         var totalResale = Round(etsDuty + resaleUtilization + fee);
 
@@ -132,6 +140,12 @@ public static class CustomsCalculator
             IsLegalEntity = false,
             UseResaleUtilization = useResaleUtilization
         };
+    }
+
+    /// <summary>Пошлина на электромобиль: 15% от таможенной стоимости (без per-cc минимума).</summary>
+    public static decimal CalculateElectricDuty(decimal customsValueRub)
+    {
+        return Round(customsValueRub * 15m / 100m);
     }
 
     public static decimal CalculateEtsDuty(

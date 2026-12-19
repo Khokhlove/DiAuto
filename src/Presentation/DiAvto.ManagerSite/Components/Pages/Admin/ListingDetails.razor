@@ -149,13 +149,13 @@ else
             <section class="panel">
                 <div class="panel-head"><div><span class="eyebrow">Цена</span><h2>Стоимость</h2></div></div>
                 <div class="price-stack">
-                    <strong>@DisplayFormat.Cny(_listing.PriceCny)</strong>
+                    <strong>@DisplayFormat.Money(_listing.PriceCny, _localCurrency)</strong>
                     <span>@DisplayFormat.Rub(_priceRub)</span>
-                    <small>Курс: 1 юань = @DisplayFormat.RubRate(_rate) · наценка @DisplayFormat.Percent(_markup)</small>
+                    <small>Курс: 1 @SourceCurrencies.NameRu(_localCurrency) = @DisplayFormat.RubRate(_rate) · наценка @DisplayFormat.Percent(_markup)</small>
                 </div>
                 @if (_listing.GuidancePriceCny is not null)
                 {
-                    <p class="muted">Рекомендованная цена: @DisplayFormat.Cny(_listing.GuidancePriceCny.Value)</p>
+                    <p class="muted">Рекомендованная цена: @DisplayFormat.Money(_listing.GuidancePriceCny.Value, _localCurrency)</p>
                 }
             </section>
 
@@ -171,8 +171,8 @@ else
                 </dl>
                 @if (ListingUrlBuilder.Build(_listing) is { Length: > 0 } sourceUrl)
                 {
-                    <a class="btn btn-outline-secondary btn-block" href="@sourceUrl" target="_blank" rel="noopener noreferrer">Оригинал на che168.com ↗</a>
-                    <small class="field-help">Если che168 предложит выбрать версию, нажмите «Continue to Chinese Site» — ссылка на автомобиль сохранится.</small>
+                    <a class="btn btn-outline-secondary btn-block" href="@sourceUrl" target="_blank" rel="noopener noreferrer">Оригинал на @SourceHost ↗</a>
+                    <small class="field-help">Ссылка ведёт на оригинальное объявление в источнике.</small>
                 }
             </section>
 
@@ -202,6 +202,18 @@ else
     private decimal _priceRub;
     private decimal _rate;
     private decimal _markup;
+    private string _localCurrency = "CNY";
+
+    private string SourceHost
+    {
+        get
+        {
+            var baseUrl = _listing?.SourceSite?.BaseUrl;
+            return !string.IsNullOrWhiteSpace(baseUrl) && Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri)
+                ? uri.Host.Replace("www.", "", StringComparison.OrdinalIgnoreCase)
+                : "площадке";
+        }
+    }
 
     private static string Display(string? value)
     {
@@ -243,10 +255,11 @@ else
             }
         }
 
-        var quote = await CurrencyService.GetCurrentAsync();
-        _rate = quote.Rate;
+        _localCurrency = SourceCurrencies.ForSourceKey(_listing.SourceSite?.Key);
+        var rates = await CurrencyService.GetRatesAsync(["CNY", "JPY", "KRW"]);
+        _rate = rates[_localCurrency].Rate;
         _markup = await CurrencyService.GetMarkupPercentAsync();
-        _priceRub = CurrencyService.CalculateRub(_listing.PriceCny, _rate, _markup);
+        _priceRub = PricingCalculator.ToRub(_listing.PriceCny, _rate, _markup);
     }
 
     private static string TranslateUrl(string? text) =>

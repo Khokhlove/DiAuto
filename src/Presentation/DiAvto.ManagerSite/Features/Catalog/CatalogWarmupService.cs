@@ -23,13 +23,16 @@ public sealed class CatalogWarmupService : BackgroundService
             var catalog = scope.ServiceProvider.GetRequiredService<CatalogService>();
             await catalog.EnsureCatalogAsync(stoppingToken);
 
-            try
+            foreach (var sourceKey in new[] { "autolife", "encar", "dongchedi" })
             {
-                await catalog.EnsureSourceBrandsAsync("autolife", stoppingToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogWarning(ex, "Не удалось подготовить марки Autolife.");
+                try
+                {
+                    await catalog.EnsureSourceBrandsAsync(sourceKey, stoppingToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Не удалось подготовить марки источника {SourceKey}.", sourceKey);
+                }
             }
 
             _logger.LogInformation("Каталог брендов прогрет.");

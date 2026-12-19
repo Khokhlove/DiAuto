@@ -78,14 +78,20 @@ public sealed class SearchExecutionService
 
         var series = seriesList.FirstOrDefault();
 
-        var quote = await _currency.GetCurrentAsync(cancellationToken: cancellationToken);
+        var localCurrency = SourceCurrencies.ForSourceKey(brand.SourceSite.Key);
         var markup = await _currency.GetMarkupPercentAsync(cancellationToken);
-
-        criteria.ExchangeRate = quote.Rate;
-        criteria.MarkupPercent = markup;
 
         // Сначала вычитаем расходы из бюджета, и только потом идём на площадку.
         var rates = await _currency.GetRatesAsync(["CNY", "EUR", "JPY", "KRW"], cancellationToken);
+        if (!rates.TryGetValue(localCurrency, out var localQuote) || localQuote.Rate <= 0m)
+        {
+            throw new InvalidOperationException($"Курс {localCurrency}/RUB недоступен.");
+        }
+
+        var quote = localQuote;
+        criteria.LocalCurrency = localCurrency;
+        criteria.ExchangeRate = quote.Rate;
+        criteria.MarkupPercent = markup;
         var activeTariffs = await _tariffs.GetActiveAsync(cancellationToken);
         var cityTariff = activeTariffs.FirstOrDefault(x => x.Id == criteria.DeliveryFromVladivostokTariffId)
                          ?? ServiceTariffPicker.PickDefault(
@@ -120,7 +126,8 @@ public sealed class SearchExecutionService
             criteria.PriceFrom,
             criteria.PriceTo,
             criteria.PriceCurrency,
-            template);
+            template,
+            localCurrency);
 
         if (criteria.BudgetPlan.IsTooLow)
         {
@@ -279,6 +286,24 @@ public sealed class SearchExecutionService
                     completed,
                     total));
 
+            // Некоторые площадки (например, Encar) отдают в выдаче несколько ID,
+            // ведущих к одной и той же карточке автомобиля. Убираем такие дубли.
+            var uniqueSelected = new List<MarketplaceSearchItem>(selected.Count);
+            var seenVehicleIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in selected)
+            {
+                var vehicleKey = details.TryGetValue(item.ExternalId, out var detail) &&
+                                 !string.IsNullOrWhiteSpace(detail.ExternalId)
+                    ? detail.ExternalId
+                    : item.ExternalId;
+                if (seenVehicleIds.Add(vehicleKey))
+                {
+                    uniqueSelected.Add(item);
+                }
+            }
+
+            selected = uniqueSelected;
+
             _progress.Set(publicId, SearchStage.Saving, "Сохраняем автомобили и фотографии", SearchStatus.Running);
 
             var listings = await UpsertListingsAsync(
@@ -300,7 +325,7 @@ public sealed class SearchExecutionService
                 var catalogRows = await _catalogTable.ApplySearchAsync(
                     request,
                     request.Items.ToList(),
-                    brand.SourceSite.Key == "che168" ? "Китай" : CatalogPlaceholders.NotSpecified,
+                    SourceCurrencies.CountryForSourceKey(brand.SourceSite.Key),
                     cancellationToken);
 
                 _logger.LogInformation(
@@ -483,7 +508,9 @@ public sealed class SearchExecutionService
                 }
             }
 
-            if (page >= response.PageCount || response.Items.Count == 0)
+            // Не останавливаемся на «пустой» странице: клиент мог отфильтровать
+            // позиции по мощности (che168 / Dongchedi), а подходящие есть дальше.
+            if (page >= response.PageCount)
             {
                 break;
             }
@@ -524,17 +551,16 @@ public sealed class SearchExecutionService
             return false;
         }
 
-        if (item.PowerHp is not null)
+        // Если задан фильтр по мощности, автомобиль без известной мощности
+        // не должен «проскакивать» фильтр (иначе ограничение «до 160 л.с.» игнорируется).
+        if (criteria.PowerHpFrom is not null && (item.PowerHp is null || item.PowerHp < criteria.PowerHpFrom))
         {
-            if (criteria.PowerHpFrom is not null && item.PowerHp < criteria.PowerHpFrom)
-            {
-                return false;
-            }
+            return false;
+        }
 
-            if (criteria.PowerHpTo is not null && item.PowerHp > criteria.PowerHpTo)
-            {
-                return false;
-            }
+        if (criteria.PowerHpTo is not null && (item.PowerHp is null || item.PowerHp > criteria.PowerHpTo))
+        {
+            return false;
         }
 
         return true;
@@ -665,15 +691,16 @@ public sealed class SearchExecutionService
                 continue;
             }
 
-            var priceCny = listing.PriceCny;
+            // PriceCny исторически хранит цену в валюте источника (CNY / JPY / KRW).
+            var priceLocal = listing.PriceCny;
             request.Items.Add(new SearchResultItem
             {
                 SearchRequest = request,
                 CarListing = listing,
                 Tier = tier,
                 Rank = rank++,
-                PriceCny = priceCny,
-                PriceRub = PricingCalculator.CnyToRub(priceCny, rate, markup)
+                PriceCny = priceLocal,
+                PriceRub = PricingCalculator.ToRub(priceLocal, rate, markup)
             });
 
             resultCount++;

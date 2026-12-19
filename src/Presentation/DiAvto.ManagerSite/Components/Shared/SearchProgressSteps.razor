@@ -14,7 +14,7 @@
 @if (Progress is { Status: SearchStatus.Running } &&
      DateTime.UtcNow - Progress.UpdatedAt > TimeSpan.FromSeconds(30))
 {
-    <small class="progress-wait">Ждём ответ che168… Иногда это занимает до минуты.</small>
+    <small class="progress-wait">Ждём ответ площадки… Иногда это занимает до минуты.</small>
 }
 
 @if (Progress is { Total: > 0 })
@@ -30,12 +30,12 @@
     public SearchProgress? Progress { get; set; }
 
     [Parameter]
-    public string FallbackText { get; set; } = "Запрашиваем che168…";
+    public string FallbackText { get; set; } = "Запрашиваем площадку…";
 
     private static readonly (string Key, string Label)[] Stages =
     [
         (SearchStage.Preparing, "Проверка параметров"),
-        (SearchStage.Searching, "Поиск на che168"),
+        (SearchStage.Searching, "Поиск предложений"),
         (SearchStage.Selecting, "Отбор предложений"),
         (SearchStage.Details, "Детали и фото"),
         (SearchStage.Saving, "Сохранение")

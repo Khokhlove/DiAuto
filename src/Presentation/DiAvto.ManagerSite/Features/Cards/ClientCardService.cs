@@ -73,10 +73,13 @@ public sealed class ClientCardService
         }
 
         var rates = await _currency.GetRatesAsync(["CNY", "EUR", "JPY", "KRW"], cancellationToken);
+        var localCurrency = SourceCurrencies.ForSourceKey(listing.SourceSite.Key);
+        var localRate = rates[localCurrency].Rate;
         var breakdown = ImportPricingCalculator.Calculate(new ImportPricingParameters
         {
+            // PriceCny хранит цену в валюте источника (CNY / JPY / KRW).
             CarPrice = listing.PriceCny,
-            CarCurrency = "CNY",
+            CarCurrency = localCurrency,
             DeliveryToVladivostokAmount = deliveryToVladivostokAmount,
             DeliveryToVladivostokCurrency = deliveryToVladivostokCurrency,
             DeliveryToCityRub = cityTariff?.AmountRub ?? 0m,
@@ -109,10 +112,10 @@ public sealed class ClientCardService
                 ? $"{deliveryToVladivostokAmount:N0} {deliveryToVladivostokCurrency}"
                 : "Доставка до Владивостока",
             DeliveryFromVladivostokTitle = cityTariff?.Title,
-            InspectionTitle = "Осмотр (900 ¥)",
+            InspectionTitle = "Осмотр (900 CNY)",
             CustomsClearanceTitle = "Таможня, брокер, лаборатория и комиссии",
             CarPriceCny = listing.PriceCny,
-            ExchangeRate = rates["CNY"].Rate,
+            ExchangeRate = localRate,
             MarkupPercent = 0m,
             CarPriceRub = breakdown.CarPriceRub,
             DeliveryToVladivostokRub = breakdown.DeliveryToVladivostokRub,

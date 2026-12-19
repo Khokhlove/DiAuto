@@ -90,7 +90,14 @@
         if (result.Succeeded)
         {
             Logger.LogInformation("Администратор вошёл в систему.");
-            RedirectManager.RedirectTo(ReturnUrl);
+            var returnUrl = ReturnUrl;
+            if (!string.IsNullOrWhiteSpace(returnUrl) &&
+                (!Uri.TryCreate(returnUrl, UriKind.Relative, out _) || returnUrl.StartsWith("//", StringComparison.Ordinal)))
+            {
+                returnUrl = "/";
+            }
+
+            RedirectManager.RedirectTo(string.IsNullOrWhiteSpace(returnUrl) ? "/" : returnUrl);
         }
         else if (result.IsLockedOut)
         {

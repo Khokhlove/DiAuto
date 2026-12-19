@@ -6,7 +6,9 @@ namespace DiAvto.Application.Search;
 public enum PriceCurrency
 {
     Cny = 0,
-    Rub = 1
+    Rub = 1,
+    Jpy = 2,
+    Krw = 3
 }
 
 public sealed class SearchCriteria
@@ -69,8 +71,11 @@ public sealed class SearchCriteria
     /// <summary>Учитывать доставку до города клиента в бюджете.</summary>
     public bool IncludeDeliveryToCity { get; set; }
 
-    /// <summary>CNY/RUB rate captured for this search. Set by the search service.</summary>
+    /// <summary>Курс валюты источника к рублю (CNY/RUB, JPY/RUB или KRW/RUB), зафиксированный для этого поиска.</summary>
     public decimal? ExchangeRate { get; set; }
+
+    /// <summary>Валюта источника, для которого выполняется поиск (CNY / JPY / KRW).</summary>
+    public string LocalCurrency { get; set; } = "CNY";
 
     /// <summary>Markup percent captured for this search. Set by the search service.</summary>
     public decimal MarkupPercent { get; set; }
@@ -85,19 +90,20 @@ public sealed class SearchCriteria
     public SearchBudgetPlan? BudgetPlan { get; set; }
 
     /// <summary>
-    /// Цена для площадки в юанях. Для рублёвого бюджета это остаток после вычета
-    /// всех расходов; для поиска в юанях — исходная цена автомобиля.
+    /// Цена для площадки в валюте источника (историческое имя свойства — CNY).
+    /// Для рублёвого бюджета это остаток после вычета всех расходов;
+    /// для бюджета в валюте источника — исходная цена автомобиля.
     /// </summary>
     [JsonIgnore]
     public decimal? PriceFromCny => BudgetPlan is { HasBudgetFrom: true } plan
-        ? plan.CarBudgetFromCny ?? throw RateUnavailable()
-        : ToCny(PriceFrom);
+        ? plan.CarBudgetFromLocal ?? plan.CarBudgetFromCny ?? throw RateUnavailable()
+        : ToLocal(PriceFrom);
 
     /// <inheritdoc cref="PriceFromCny"/>
     [JsonIgnore]
     public decimal? PriceToCny => BudgetPlan is { HasBudgetTo: true } plan
-        ? plan.CarBudgetToCny ?? throw RateUnavailable()
-        : ToCny(PriceTo);
+        ? plan.CarBudgetToLocal ?? plan.CarBudgetToCny ?? throw RateUnavailable()
+        : ToLocal(PriceTo);
 
     public ServiceTariffSelection ToTariffSelection() => new(
         null,
@@ -105,14 +111,29 @@ public sealed class SearchCriteria
         null,
         null);
 
-    private decimal? ToCny(decimal? amount)
+    private decimal? ToLocal(decimal? amount)
     {
         if (amount is null)
         {
             return null;
         }
 
-        if (PriceCurrency == PriceCurrency.Cny)
+        if (PriceCurrency == PriceCurrency.Rub)
+        {
+            var rubRate = ExchangeRate ?? 0m;
+            if (rubRate <= 0m)
+            {
+                throw RateUnavailable();
+            }
+
+            return PricingCalculator.TryRubToCurrency(amount.Value, rubRate, MarkupPercent);
+        }
+
+        // Бюджет уже задан в валюте выбранного источника (CNY / JPY / KRW).
+        // Если исторически выбрана другая локальная валюта, пересчитываем через курс ЦБ.
+        var currency = SourceCurrencies.ToCurrencyCode(PriceCurrency);
+        var localCurrency = string.IsNullOrWhiteSpace(LocalCurrency) ? "CNY" : LocalCurrency;
+        if (string.Equals(currency, localCurrency, StringComparison.OrdinalIgnoreCase))
         {
             return amount;
         }
@@ -128,7 +149,7 @@ public sealed class SearchCriteria
 
     private static InvalidOperationException RateUnavailable()
     {
-        return new InvalidOperationException("Курс CNY/RUB недоступен для пересчёта цены.");
+        return new InvalidOperationException("Курс валюты источника к рублю недоступен для пересчёта цены.");
     }
 }
 

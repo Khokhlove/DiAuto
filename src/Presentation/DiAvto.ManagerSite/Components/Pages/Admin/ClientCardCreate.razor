@@ -60,7 +60,7 @@ else
 
             <div class="copy-link-row">
                 <input class="form-control mono" readonly value="@CreatedCardUrl" />
-                <button class="btn btn-primary" @onclick="CopyCreatedLinkAsync">
+                <button type="button" class="btn btn-primary" data-copy-text="@CreatedCardUrl" @onclick="CopyCreatedLinkAsync">
                     <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
                     Копировать
                 </button>
@@ -181,7 +181,7 @@ else
                                         </td>
                                         <td class="table-actions">
                                             <a href="@CardUrl(card)" target="_blank" rel="noopener noreferrer">Открыть</a>
-                                            <button type="button" @onclick="() => CopyLinkAsync(card)">Копировать</button>
+                                            <button type="button" data-copy-text="@CardUrl(card)" @onclick="() => CopyLinkAsync(card)">Копировать</button>
                                         </td>
                                     </tr>
                                 }
@@ -314,7 +314,7 @@ else
                     </dl>
 
                     <p class="field-help">
-                        Курс ЦБ: 1 ¥ = @DisplayFormat.RubRate(_rates.CnyRub). Клиент увидит только итоговую сумму.
+                        Курс ЦБ: 1 @LocalCurrencyName (@LocalCurrency) = @DisplayFormat.RubRate(LocalRate). Клиент увидит только итоговую сумму.
                     </p>
                 }
 
@@ -386,12 +386,24 @@ else
 
     private ServiceTariff? SelectedCity => _fromVladivostokTariffs.FirstOrDefault(x => x.Id == _fromVladivostokTariffId);
 
+    private string LocalCurrency => SourceCurrencies.ForSourceKey(_listing?.SourceSite?.Key);
+
+    private string LocalCurrencyName => SourceCurrencies.NameRu(LocalCurrency);
+
+    private decimal LocalRate => LocalCurrency switch
+    {
+        "JPY" => _rates.JpyRub,
+        "KRW" => _rates.KrwRub,
+        _ => _rates.CnyRub
+    };
+
     private ImportCostBreakdown? Breakdown => _listing is null
         ? null
         : ImportPricingCalculator.Calculate(new ImportPricingParameters
         {
+            // PriceCny хранит цену в валюте источника (CNY / JPY / KRW).
             CarPrice = _listing.PriceCny,
-            CarCurrency = "CNY",
+            CarCurrency = LocalCurrency,
             DeliveryToVladivostokAmount = _deliveryToAmount,
             DeliveryToVladivostokCurrency = _deliveryToCurrency,
             DeliveryToCityRub = SelectedCity?.AmountRub ?? 0m,
@@ -430,8 +442,12 @@ else
         _fromVladivostokTariffId = ServiceTariffPicker.PickBestMatch(_fromVladivostokTariffs, null)?.Id ?? 0;
         _brokerTariff = ServiceTariffPicker.PickDefault(tariffs.Where(x => x.Kind == ServiceTariffKind.Broker));
 
+        _deliveryToCurrency = SourceCurrencies.ForSourceKey(_listing.SourceSite.Key);
+        _countryName = SourceCurrencies.CountryForSourceKey(_listing.SourceSite.Key) is { } country and not "Не указано"
+            ? country
+            : await Settings.GetAsync("ClientCardDefaultCountry", "Китай");
         _engineCc = CarSpecsParser.ParseEngineCc(_listing.Displacement);
-        var parsedPower = CarSpecsParser.ParsePowerHp(_listing.Title);
+        var parsedPower = _listing.PowerHp is > 0 ? _listing.PowerHp.Value : CarSpecsParser.ParsePowerHp(_listing.Title);
         _powerHp = parsedPower > 0 ? parsedPower : 150;
         _vehicleYear = _listing.Year ?? DateTime.UtcNow.Year - 3;
         var (isDiesel, isElectric) = CarSpecsParser.DetectFuel(_listing.FuelType, _listing.IsNewEnergy);
@@ -447,7 +463,6 @@ else
         };
 
         _publicBaseUrl = await Settings.GetAsync("PublicBaseUrl");
-        _countryName = await Settings.GetAsync("ClientCardDefaultCountry", "Китай");
 
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         _createdBy = authState.User.Identity?.Name ?? "";
@@ -515,27 +530,31 @@ else
             return;
         }
 
-        try
-        {
-            await JS.InvokeVoidAsync("diavtoCopyText", CreatedCardUrl);
-            _message = "Ссылка скопирована в буфер обмена.";
-        }
-        catch (Exception ex)
-        {
-            _error = $"Не удалось скопировать ссылку: {ex.Message}";
-        }
+        _error = null;
+        _message = await TryCopyAsync(CreatedCardUrl)
+            ? "Ссылка скопирована в буфер обмена."
+            : "Браузер не разрешил копирование автоматически — выделите ссылку в поле и скопируйте вручную.";
     }
 
     private async Task CopyLinkAsync(ClientCard card)
     {
+        _error = null;
+        var url = CardUrl(card);
+        _message = await TryCopyAsync(url)
+            ? "Ссылка скопирована в буфер обмена."
+            : "Браузер не разрешил копирование автоматически — откройте ссылку и скопируйте адрес из строки браузера.";
+    }
+
+    private async Task<bool> TryCopyAsync(string text)
+    {
         try
         {
-            await JS.InvokeVoidAsync("diavtoCopyText", CardUrl(card));
-            _message = "Ссылка скопирована в буфер обмена.";
+            return await JS.InvokeAsync<bool>("diavtoCopyText", text);
         }
-        catch (Exception ex)
+        catch
         {
-            _error = $"Не удалось скопировать ссылку: {ex.Message}";
+            // Даже если JS Interop недоступен, ссылку можно открыть и скопировать вручную.
+            return false;
         }
     }
 

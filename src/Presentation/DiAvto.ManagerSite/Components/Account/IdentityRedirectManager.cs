@@ -18,13 +18,24 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
 
     public void RedirectTo(string? uri)
     {
-        uri ??= "";
+        uri ??= "/";
+        if (string.IsNullOrWhiteSpace(uri))
+        {
+            uri = "/";
+        }
 
         // Prevent open redirects.
         if (!Uri.IsWellFormedUriString(uri, UriKind.Relative)
             || uri.StartsWith("//", StringComparison.Ordinal))
         {
-            uri = navigationManager.ToBaseRelativePath(uri);
+            uri = Uri.TryCreate(uri, UriKind.Absolute, out var absolute) && absolute.Host == navigationManager.ToAbsoluteUri("/").Host
+                ? "/" + navigationManager.ToBaseRelativePath(uri)
+                : "/";
+        }
+
+        if (string.IsNullOrWhiteSpace(uri))
+        {
+            uri = "/";
         }
 
         navigationManager.NavigateTo(uri);

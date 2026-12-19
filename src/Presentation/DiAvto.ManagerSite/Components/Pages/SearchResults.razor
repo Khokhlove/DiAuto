@@ -34,6 +34,10 @@ else
     var min = _request.Items.Select(x => x.PriceCny).DefaultIfEmpty(0).Min();
     var max = _request.Items.Select(x => x.PriceCny).DefaultIfEmpty(0).Max();
     var spread = max - min;
+    var localCurrency = SourceCurrencies.ForSourceKey(_request.SourceSite.Key);
+    var sourceHost = Uri.TryCreate(_request.SourceSite.BaseUrl, UriKind.Absolute, out var baseUri)
+        ? baseUri.Host.Replace("www.", "", StringComparison.OrdinalIgnoreCase)
+        : _request.SourceSite.Key;
 
     <section class="results-hero">
         <div class="container">
@@ -67,11 +71,11 @@ else
                         @if (_criteria?.BudgetPlan is { HasBudget: true } plan)
                         {
                             <span>Бюджет: @BudgetText(plan)</span>
-                            <span>На авто: @DisplayFormat.PriceRange(plan.CarBudgetFromCny, plan.CarBudgetToCny)</span>
+                            <span>На авто: @DisplayFormat.PriceRange(plan.CarBudgetFromLocal ?? plan.CarBudgetFromCny, plan.CarBudgetToLocal ?? plan.CarBudgetToCny, plan.LocalCurrency)</span>
                         }
                         else if (_request.PriceFromCny is not null || _request.PriceToCny is not null)
                         {
-                            <span>@DisplayFormat.PriceRange(_request.PriceFromCny, _request.PriceToCny)</span>
+                            <span>@DisplayFormat.PriceRange(_request.PriceFromCny, _request.PriceToCny, localCurrency)</span>
                         }
                         <span>@DisplayFormat.Date(_request.CreatedAt)</span>
                     </p>
@@ -97,12 +101,12 @@ else
                 </div>
                 <div class="summary-item">
                     <span>Разброс цен</span>
-                    <strong>@(_request.Status == SearchStatus.Running ? "…" : DisplayFormat.Cny(spread))</strong>
+                    <strong>@(_request.Status == SearchStatus.Running ? "…" : DisplayFormat.Money(spread, localCurrency))</strong>
                     <small>между крайними предложениями</small>
                 </div>
                 <div class="summary-item">
                     <span>Курс на момент поиска</span>
-                    <strong>1 юань = @DisplayFormat.RubRate(_request.ExchangeRate)</strong>
+                    <strong>1 @SourceCurrencies.NameRu(localCurrency) = @DisplayFormat.RubRate(_request.ExchangeRate)</strong>
                     <small>ЦБ РФ · наценка @DisplayFormat.Percent(_request.MarkupPercent)</small>
                 </div>
                 <div class="summary-item">
@@ -127,7 +131,7 @@ else
             <div class="search-progress-inline" aria-live="polite">
                 <span class="eyebrow">Подождите</span>
                 <h2>Поиск выполняется</h2>
-                <p>Запрашиваем che168, отбираем предложения и загружаем детали. Страница обновится автоматически.</p>
+                <p>Запрашиваем @sourceHost, отбираем предложения и загружаем детали. Страница обновится автоматически.</p>
                 <SearchProgressSteps Progress="_progress" FallbackText="Проверяем параметры и готовим запрос…" />
                 <small class="muted">Можно закрыть страницу — поиск продолжится в фоне, результат сохранится в истории.</small>
             </div>
@@ -164,7 +168,7 @@ else
                     @foreach (var item in cheapest)
                     {
                         <CarCard Listing="item.CarListing" Tier="item.Tier" Rank="item.Rank"
-                                 PriceCny="item.PriceCny" PriceRub="item.PriceRub" ShowSource="_showAttribution" />
+                                 PriceCny="item.PriceCny" PriceRub="item.PriceRub" Currency="@localCurrency" ShowSource="_showAttribution" />
                     }
                 </div>
             </section>
@@ -183,7 +187,7 @@ else
                     @foreach (var item in expensive)
                     {
                         <CarCard Listing="item.CarListing" Tier="item.Tier" Rank="item.Rank"
-                                 PriceCny="item.PriceCny" PriceRub="item.PriceRub" ShowSource="_showAttribution" />
+                                 PriceCny="item.PriceCny" PriceRub="item.PriceRub" Currency="@localCurrency" ShowSource="_showAttribution" />
                     }
                 </div>
             </section>
@@ -200,13 +204,13 @@ else
                     </div>
                 </div>
                 <a class="btn btn-sm btn-outline-secondary" href="@_request.SourceSite.BaseUrl" target="_blank" rel="noopener noreferrer">
-                    Открыть che168.com ↗
+                    Открыть @sourceHost ↗
                 </a>
             </div>
 
             <div class="legal-note">
                 <strong>Важно:</strong> рублёвая цена рассчитана по курсу ЦБ на момент поиска.
-                Если бюджет задавался в рублях, из него уже вычтены доставка, осмотр и растаможка —
+                Если бюджет задавался в рублях, из него уже вычтены доставка, осмотр, пошлина, утильсбор и комиссии —
                 в подборке показаны автомобили в пределах остатка.
                 Актуальную цену и наличие уточняйте в оригинальном объявлении.
             </div>
@@ -303,17 +307,17 @@ else
     {
         if (plan.BudgetFromRub is not null || plan.BudgetToRub is not null)
         {
-            return FormatBudgetRange(plan.BudgetFromRub, plan.BudgetToRub, PriceCurrency.Rub);
+            return FormatBudgetRange(plan.BudgetFromRub, plan.BudgetToRub, "RUB");
         }
 
-        return FormatBudgetRange(plan.BudgetFromCny, plan.BudgetToCny, PriceCurrency.Cny);
+        return FormatBudgetRange(plan.BudgetFromLocal ?? plan.BudgetFromCny, plan.BudgetToLocal ?? plan.BudgetToCny, plan.LocalCurrency);
     }
 
-    private static string FormatBudgetRange(decimal? from, decimal? to, PriceCurrency currency)
+    private static string FormatBudgetRange(decimal? from, decimal? to, string currency)
     {
-        string Money(decimal value) => currency == PriceCurrency.Rub
+        string Money(decimal value) => currency == "RUB"
             ? DisplayFormat.RubExact(value)
-            : DisplayFormat.Cny(value);
+            : DisplayFormat.Money(value, currency);
 
         if (from is not null && to is not null)
         {

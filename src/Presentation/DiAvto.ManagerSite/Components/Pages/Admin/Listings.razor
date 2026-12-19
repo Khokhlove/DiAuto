@@ -65,11 +65,11 @@
                                     </div>
                                 </div>
                             </td>
-                            <td class="muted" data-label="Источник">@car.SourceSite.Name</td>
+                            <td class="muted" data-label="Источник">@(car.SourceSite?.Name ?? "—")</td>
                             <td data-label="Год">@(car.Year?.ToString() ?? "-")</td>
                             <td data-label="Пробег">@DisplayFormat.MileageShort(car.MileageKm)</td>
                             <td data-label="Город">@(string.IsNullOrWhiteSpace(car.CityName) ? "-" : CarSpecTranslator.Translate(car.CityName))</td>
-                            <td data-label="Цена"><strong>@DisplayFormat.Cny(car.PriceCny)</strong></td>
+                            <td data-label="Цена"><strong>@DisplayFormat.Money(car.PriceCny, SourceCurrencies.ForSourceKey(car.SourceSite?.Key))</strong></td>
                             <td class="muted" data-label="Обновлено">@DisplayFormat.Date(car.LastFetchedAt)</td>
                             <td class="table-actions">
                                 <a href="/admin/listings/@car.Id">Детали</a>

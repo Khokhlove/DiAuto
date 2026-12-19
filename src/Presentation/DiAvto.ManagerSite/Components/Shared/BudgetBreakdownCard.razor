@@ -1,4 +1,5 @@
 @using DiAvto.Application.Pricing
+@using DiAvto.Application.Search
 
 @if (Plan is not null)
 {
@@ -30,14 +31,14 @@
                         }
                     </dt>
                     <dd>
-                        @if (DisplayCurrency == PriceCurrency.Cny)
+                        @if (DisplayCurrency == "RUB")
                         {
-                            <span>− @DisplayFormat.Cny(LineCny(line) ?? 0m)</span>
-                            <small class="budget-expense-secondary">@DisplayFormat.RubExact(line.AmountRub)</small>
+                            <span>− @DisplayFormat.RubExact(line.AmountRub)</span>
                         }
                         else
                         {
-                            <span>− @DisplayFormat.RubExact(line.AmountRub)</span>
+                            <span>− @DisplayFormat.Money(LineLocal(line) ?? 0m, DisplayCurrency)</span>
+                            <small class="budget-expense-secondary">@DisplayFormat.RubExact(line.AmountRub)</small>
                         }
                     </dd>
                 </div>
@@ -48,14 +49,14 @@
                 <div class="budget-line budget-line-expenses">
                     <dt>Итого расходы</dt>
                     <dd>
-                        @if (DisplayCurrency == PriceCurrency.Cny)
+                        @if (DisplayCurrency == "RUB")
                         {
-                            <span>@DisplayFormat.Cny(ExpensesCny)</span>
-                            <small class="budget-expense-secondary">@DisplayFormat.RubExact(Plan.ExpensesRub)</small>
+                            <span>@DisplayFormat.RubExact(Plan.ExpensesRub)</span>
                         }
                         else
                         {
-                            <span>@DisplayFormat.RubExact(Plan.ExpensesRub)</span>
+                            <span>@DisplayFormat.Money(ExpensesLocal, DisplayCurrency)</span>
+                            <small class="budget-expense-secondary">@DisplayFormat.RubExact(Plan.ExpensesRub)</small>
                         }
                     </dd>
                 </div>
@@ -97,31 +98,34 @@
     [Parameter]
     public bool Compact { get; set; }
 
-    private PriceCurrency DisplayCurrency => Plan is null
-        ? PriceCurrency.Rub
+    private string LocalCurrency => string.IsNullOrWhiteSpace(Plan?.LocalCurrency) ? "CNY" : Plan!.LocalCurrency;
+
+    /// <summary>Валюта отображения: рубли, если бюджет задан в рублях, иначе валюта источника.</summary>
+    private string DisplayCurrency => Plan is null
+        ? "RUB"
         : Plan.BudgetFromRub is not null || Plan.BudgetToRub is not null
-            ? PriceCurrency.Rub
-            : Plan.Currency;
+            ? "RUB"
+            : LocalCurrency;
 
-    private decimal? BudgetFrom => DisplayCurrency == PriceCurrency.Rub
+    private decimal? BudgetFrom => DisplayCurrency == "RUB"
         ? Plan?.BudgetFromRub
-        : Plan?.BudgetFromCny;
+        : Plan?.BudgetFromLocal ?? Plan?.BudgetFromCny;
 
-    private decimal? BudgetTo => DisplayCurrency == PriceCurrency.Rub
+    private decimal? BudgetTo => DisplayCurrency == "RUB"
         ? Plan?.BudgetToRub
-        : Plan?.BudgetToCny;
+        : Plan?.BudgetToLocal ?? Plan?.BudgetToCny;
 
-    private decimal? CarBudgetFrom => DisplayCurrency == PriceCurrency.Rub
+    private decimal? CarBudgetFrom => DisplayCurrency == "RUB"
         ? Plan?.CarBudgetFromRub
-        : Plan?.CarBudgetFromCny;
+        : Plan?.CarBudgetFromLocal ?? Plan?.CarBudgetFromCny;
 
-    private decimal? CarBudgetTo => DisplayCurrency == PriceCurrency.Rub
+    private decimal? CarBudgetTo => DisplayCurrency == "RUB"
         ? Plan?.CarBudgetToRub
-        : Plan?.CarBudgetToCny;
+        : Plan?.CarBudgetToLocal ?? Plan?.CarBudgetToCny;
 
-    private decimal ExpensesCny => Plan is null
+    private decimal ExpensesLocal => Plan is null
         ? 0m
-        : Plan.ExpensesCny ?? Plan.Lines.Sum(x => LineCny(x) ?? 0m);
+        : Plan.ExpensesLocal ?? Plan.Lines.Sum(x => LineLocal(x) ?? 0m);
 
     private string BudgetLabel => BudgetFrom is not null && BudgetTo is not null
         ? "Бюджет клиента"
@@ -133,23 +137,23 @@
 
     private string CarBudgetValue => FormatRange(CarBudgetFrom, CarBudgetTo, DisplayCurrency);
 
-    private string CarBudgetSecondaryLabel => DisplayCurrency == PriceCurrency.Rub
-        ? "В юанях по курсу"
+    private string CarBudgetSecondaryLabel => DisplayCurrency == "RUB"
+        ? $"В {SourceCurrencies.NameRuPluralLocative(LocalCurrency)} по курсу"
         : "В рублях по курсу";
 
-    private string CarBudgetSecondaryValue => DisplayCurrency == PriceCurrency.Rub
-        ? FormatRange(Plan?.CarBudgetFromCny, Plan?.CarBudgetToCny, PriceCurrency.Cny)
-        : FormatRange(Plan?.CarBudgetFromRub, Plan?.CarBudgetToRub, PriceCurrency.Rub);
+    private string CarBudgetSecondaryValue => DisplayCurrency == "RUB"
+        ? FormatRange(Plan?.CarBudgetFromLocal ?? Plan?.CarBudgetFromCny, Plan?.CarBudgetToLocal ?? Plan?.CarBudgetToCny, LocalCurrency)
+        : FormatRange(Plan?.CarBudgetFromRub, Plan?.CarBudgetToRub, "RUB");
 
-    private decimal? LineCny(ImportCostLine line) => Plan is null
+    private decimal? LineLocal(ImportCostLine line) => Plan is null
         ? null
-        : PricingCalculator.TryRubToCny(line.AmountRub, Plan.ExchangeRate, 0m);
+        : PricingCalculator.TryRubToCurrency(line.AmountRub, Plan.ExchangeRate, 0m);
 
-    private static string FormatRange(decimal? from, decimal? to, PriceCurrency currency)
+    private static string FormatRange(decimal? from, decimal? to, string currency)
     {
-        string Money(decimal value) => currency == PriceCurrency.Rub
+        string Money(decimal value) => currency == "RUB"
             ? DisplayFormat.RubExact(value)
-            : DisplayFormat.Cny(value);
+            : DisplayFormat.Money(value, currency);
 
         if (from is not null && to is not null)
         {
@@ -164,5 +168,3 @@
         return to is not null ? Money(to.Value) : string.Empty;
     }
 }
-
-

@@ -13,6 +13,9 @@ public sealed class SearchBudgetState
     public decimal? PriceTo { get; set; }
     public PriceCurrency Currency { get; set; } = PriceCurrency.Cny;
 
+    /// <summary>Валюта выбранного источника: CNY / JPY / KRW. Меняется при переключении площадки.</summary>
+    public string LocalCurrency { get; set; } = "CNY";
+
     public decimal DeliveryToVladivostokAmount { get; set; }
     public string DeliveryToVladivostokCurrency { get; set; } = "CNY";
 
@@ -62,7 +65,7 @@ public sealed class SearchBudgetState
             Rates = Rates
         };
 
-        return SearchBudgetPlanner.Build(PriceFrom, PriceTo, Currency, template);
+        return SearchBudgetPlanner.Build(PriceFrom, PriceTo, Currency, template, LocalCurrency);
     }
 
     public void ApplyDefaultTariffs()
@@ -73,6 +76,38 @@ public sealed class SearchBudgetState
     public List<ServiceTariff> ForKind(ServiceTariffKind kind)
     {
         return ActiveTariffs.Where(x => x.Kind == kind).ToList();
+    }
+
+    /// <summary>
+    /// Переключает валюту бюджета и доставки на валюту источника.
+    /// Введённые суммы бюджета пересчитываются по курсам, чтобы сумма не «прыгала».
+    /// </summary>
+    public void SwitchLocalCurrency(string localCurrency, ImportCurrencyRates? rates = null)
+    {
+        var next = string.IsNullOrWhiteSpace(localCurrency) ? "CNY" : localCurrency.Trim().ToUpperInvariant();
+        var previous = string.IsNullOrWhiteSpace(LocalCurrency) ? "CNY" : LocalCurrency.Trim().ToUpperInvariant();
+
+        // Если пользователь вручную выбрал рубли, не навязываем локальную валюту,
+        // но валюту доставки всё равно приводим к валюте источника.
+        if (Currency != PriceCurrency.Rub && !string.Equals(previous, next, StringComparison.OrdinalIgnoreCase))
+        {
+            if (rates is not null && PriceFrom is not null &&
+                PricingCalculator.Convert(PriceFrom.Value, previous, next, rates) is { } convertedFrom)
+            {
+                PriceFrom = decimal.Round(convertedFrom, 0, MidpointRounding.AwayFromZero);
+            }
+
+            if (rates is not null && PriceTo is not null &&
+                PricingCalculator.Convert(PriceTo.Value, previous, next, rates) is { } convertedTo)
+            {
+                PriceTo = decimal.Round(convertedTo, 0, MidpointRounding.AwayFromZero);
+            }
+
+            Currency = SourceCurrencies.ToPriceCurrency(next);
+        }
+
+        LocalCurrency = next;
+        DeliveryToVladivostokCurrency = next;
     }
 
     private int PickDefaultId(ServiceTariffKind kind)

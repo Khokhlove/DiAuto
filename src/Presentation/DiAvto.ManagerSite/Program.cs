@@ -15,6 +15,8 @@ using DiAvto.ManagerSite.Features.Listings;
 using DiAvto.ManagerSite.Features.Marketplaces;
 using DiAvto.ManagerSite.Features.Marketplaces.Autolife;
 using DiAvto.ManagerSite.Features.Marketplaces.Che168;
+using DiAvto.ManagerSite.Features.Marketplaces.Dongchedi;
+using DiAvto.ManagerSite.Features.Marketplaces.Encar;
 using DiAvto.Application.Pricing;
 using DiAvto.Application.Search;
 using DiAvto.ManagerSite.Features.Settings;
@@ -82,6 +84,7 @@ builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSe
 
 builder.Services.Configure<Che168Options>(builder.Configuration.GetSection(Che168Options.SectionName));
 builder.Services.Configure<AutolifeOptions>(builder.Configuration.GetSection(AutolifeOptions.SectionName));
+builder.Services.Configure<EncarOptions>(builder.Configuration.GetSection(EncarOptions.SectionName));
 builder.Services.Configure<CurrencyOptions>(builder.Configuration.GetSection(CurrencyOptions.SectionName));
 builder.Services.Configure<SearchOptions>(builder.Configuration.GetSection(SearchOptions.SectionName));
 builder.Services.Configure<SeedOptions>(builder.Configuration.GetSection(SeedOptions.SectionName));
@@ -113,10 +116,33 @@ builder.Services.AddHttpClient<MyMemoryTranslationService>(client =>
     client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
 });
 
+builder.Services.AddHttpClient("encar", (sp, client) =>
+{
+    var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<EncarOptions>>().Value;
+    client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.TimeoutSeconds, 10, 120));
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    client.DefaultRequestHeaders.Referrer = new Uri("https://www.encar.com/");
+    client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+    client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ko-KR,ko;q=0.9,en;q=0.6");
+});
+
+builder.Services.AddHttpClient("dongchedi", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(35);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+    client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("text/plain"));
+    client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("zh-CN,zh;q=0.9,en;q=0.6");
+});
+
 builder.Services.AddScoped<Che168ApiClient>();
 builder.Services.AddScoped<IMarketplaceClient>(sp => sp.GetRequiredService<Che168ApiClient>());
 builder.Services.AddScoped<AutolifeClient>();
 builder.Services.AddScoped<IMarketplaceClient>(sp => sp.GetRequiredService<AutolifeClient>());
+builder.Services.AddScoped<EncarClient>();
+builder.Services.AddScoped<IMarketplaceClient>(sp => sp.GetRequiredService<EncarClient>());
+builder.Services.AddScoped<DongchediClient>();
+builder.Services.AddScoped<IMarketplaceClient>(sp => sp.GetRequiredService<DongchediClient>());
 builder.Services.AddScoped<IMarketplaceClientFactory, MarketplaceClientFactory>();
 
 builder.Services.AddScoped<CatalogService>();

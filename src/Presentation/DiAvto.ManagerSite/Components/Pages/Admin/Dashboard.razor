@@ -184,7 +184,7 @@ else
             <div class="car-grid car-grid-admin">
                 @foreach (var listing in _latestListings)
                 {
-                    <CarCard Listing="listing" ShowSource="false" />
+                    <CarCard Listing="listing" Currency="@SourceCurrencies.ForSourceKey(listing.SourceSite?.Key)" ShowSource="false" />
                 }
             </div>
         }

@@ -150,6 +150,46 @@ public sealed class Che168ApiClient : IMarketplaceClient
             page.PageCount = 1;
         }
 
+        // che168 не отдаёт мощность в выдаче, поэтому при фильтре по л.с.
+        // догружаем параметры каждой позиции и отбрасываем неподходящие.
+        var needPower = query.PowerHpFrom is > 0 || query.PowerHpTo is > 0;
+        if (needPower)
+        {
+            var missingPower = page.Items.Where(x => x.PowerHp is null or <= 0).ToList();
+            if (missingPower.Count > 0)
+            {
+                using var semaphore = new SemaphoreSlim(6);
+                var tasks = missingPower.Select(async item =>
+                {
+                    await semaphore.WaitAsync(cancellationToken);
+                    try
+                    {
+                        var parameters = await GetParametersAsync(item.ExternalId, cancellationToken);
+                        if (parameters.PowerHp is > 0)
+                        {
+                            item.PowerHp = parameters.PowerHp;
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _logger.LogWarning(ex, "Не удалось получить мощность che168 для {ExternalId}.", item.ExternalId);
+                    }
+                    finally
+                    {
+                        semaphore.Release();
+                    }
+                });
+
+                await Task.WhenAll(tasks);
+            }
+
+            page.Items = page.Items
+                .Where(x => x.PowerHp is > 0 &&
+                            (query.PowerHpFrom is null || x.PowerHp >= query.PowerHpFrom) &&
+                            (query.PowerHpTo is null || x.PowerHp <= query.PowerHpTo))
+                .ToList();
+        }
+
         return page;
     }
 

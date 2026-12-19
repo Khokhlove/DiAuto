@@ -194,6 +194,56 @@ public static class DbSeeder
             changed = true;
         }
 
+        var encar = await db.SourceSites.FirstOrDefaultAsync(x => x.Key == "encar");
+        if (encar is null)
+        {
+            db.SourceSites.Add(new SourceSite
+            {
+                Key = "encar",
+                Name = "Encar · автомобили Кореи",
+                BaseUrl = "https://www.encar.com/index.do",
+                DetailUrlTemplate = "https://fem.encar.com/cars/detail/{infoid}",
+                AttributionText = "Данные и фотографии: encar.com. Переход по ссылке источника обязателен.",
+                IsEnabled = true,
+                Notes = "Интеграция с API Encar (api.encar.com). Цены в корейских вонах (KRW)."
+            });
+            changed = true;
+        }
+        else
+        {
+            encar.Name = "Encar · автомобили Кореи";
+            encar.BaseUrl = "https://www.encar.com/index.do";
+            encar.DetailUrlTemplate = "https://fem.encar.com/cars/detail/{infoid}";
+            encar.AttributionText = "Данные и фотографии: encar.com. Переход по ссылке источника обязателен.";
+            encar.Notes = "Интеграция с API Encar (api.encar.com). Цены в корейских вонах (KRW).";
+            changed = true;
+        }
+
+        var dongchedi = await db.SourceSites.FirstOrDefaultAsync(x => x.Key == "dongchedi");
+        if (dongchedi is null)
+        {
+            db.SourceSites.Add(new SourceSite
+            {
+                Key = "dongchedi",
+                Name = "Dongchedi (Китай 2) · 懂车帝",
+                BaseUrl = "https://www.dongchedi.com",
+                DetailUrlTemplate = "https://www.dongchedi.com/usedcar/{infoid}",
+                AttributionText = "Данные и фотографии: dongchedi.com (懂车帝). Переход по ссылке источника обязателен.",
+                IsEnabled = true,
+                Notes = "Вторая китайская площадка: Dongchedi (懂车帝). Цены в юанях (CNY)."
+            });
+            changed = true;
+        }
+        else
+        {
+            dongchedi.Name = "Dongchedi (Китай 2) · 懂车帝";
+            dongchedi.BaseUrl = "https://www.dongchedi.com";
+            dongchedi.DetailUrlTemplate = "https://www.dongchedi.com/usedcar/{infoid}";
+            dongchedi.AttributionText = "Данные и фотографии: dongchedi.com (懂车帝). Переход по ссылке источника обязателен.";
+            dongchedi.Notes = "Вторая китайская площадка: Dongchedi (懂车帝). Цены в юанях (CNY).";
+            changed = true;
+        }
+
         if (changed)
         {
             await db.SaveChangesAsync();

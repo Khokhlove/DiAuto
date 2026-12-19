@@ -59,12 +59,21 @@ public sealed class AutolifeLot
     public string? DetailUrl { get; init; }
     public string? Status { get; init; }
 
+    /// <summary>
+    /// Цена лота: цена продажи, если лот продан, иначе стартовая цена.
+    /// Если обе не опубликованы, используется средняя цена по аукциону (PriceIsAverage = true).
+    /// </summary>
     public decimal? PriceJpy =>
-        StartPriceJpy is > 0
-            ? StartPriceJpy
-            : FinishPriceJpy is > 0
-                ? FinishPriceJpy
-                : null;
+        FinishPriceJpy is > 0
+            ? FinishPriceJpy
+            : StartPriceJpy is > 0
+                ? StartPriceJpy
+                : AveragePriceJpy is > 0
+                    ? AveragePriceJpy
+                    : null;
+
+    /// <summary>Цена является средней по аукциону, а не текущей ставкой лота.</summary>
+    public bool PriceIsAverage => !(FinishPriceJpy is > 0) && !(StartPriceJpy is > 0) && AveragePriceJpy is > 0;
 
     public string? Title { get; set; }
 }

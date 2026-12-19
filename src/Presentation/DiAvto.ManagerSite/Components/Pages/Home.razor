@@ -17,12 +17,12 @@
                     <h1>Поиск автомобилей</h1>
                     <p>Рабочий инструмент менеджера: подбор по источнику, расчёт бюджета и подготовка предложения клиенту.</p>
                 </div>
-                @if (_quote is not null)
+                @if (_activeQuote is not null)
                 {
                     <div class="tool-rate-card tool-rate-card-inline">
-                        <span>Юань / Рубль</span>
-                        <strong>1 юань = @DisplayFormat.RubRate(_quote.Rate)</strong>
-                        <small>ЦБ РФ · @DisplayFormat.Date(_quote.EffectiveDate)</small>
+                        <span>@SourceCurrencies.PairTitle(_localCurrency)</span>
+                        <strong>1 @SourceCurrencies.NameRu(_localCurrency) = @DisplayFormat.RubRate(_activeQuote.Rate)</strong>
+                        <small>ЦБ РФ · @DisplayFormat.Date(_activeQuote.EffectiveDate)</small>
                     </div>
                 }
             </div>
@@ -157,7 +157,9 @@
     private List<SourceSite> _sources = [];
     private List<SearchRequest> _recent = [];
     private SourceSite? _activeSource;
-    private CurrencyQuote? _quote;
+    private CurrencyQuote? _activeQuote;
+    private Dictionary<string, CurrencyQuote> _quotes = new(StringComparer.OrdinalIgnoreCase);
+    private string _localCurrency = "CNY";
     private bool _loading = true;
     private string? _loadError;
 
@@ -180,11 +182,21 @@
 
         try
         {
-            _quote = await CurrencyService.GetCurrentAsync();
+            var rates = await CurrencyService.GetRatesAsync(["CNY", "EUR", "JPY", "KRW"]);
+            _quotes = rates.ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
+            _budgetState.Rates = new ImportCurrencyRates
+            {
+                CnyRub = rates["CNY"].Rate,
+                EurRub = rates["EUR"].Rate,
+                JpyRub = rates["JPY"].Rate,
+                KrwRub = rates["KRW"].Rate
+            };
+            ApplySourceCurrency(_activeSource, convertBudget: false);
         }
         catch
         {
-            _quote = null;
+            _quotes = new Dictionary<string, CurrencyQuote>(StringComparer.OrdinalIgnoreCase);
+            _activeQuote = null;
         }
 
         _loading = false;
@@ -193,6 +205,24 @@
     private void SelectSource(SourceSite source)
     {
         _activeSource = source;
+        ApplySourceCurrency(source, convertBudget: true);
+    }
+
+    private void ApplySourceCurrency(SourceSite? source, bool convertBudget)
+    {
+        _localCurrency = SourceCurrencies.ForSourceKey(source?.Key);
+        _activeQuote = _quotes.TryGetValue(_localCurrency, out var quote) ? quote : null;
+
+        if (!convertBudget)
+        {
+            _budgetState.LocalCurrency = _localCurrency;
+            _budgetState.Currency = SourceCurrencies.ToPriceCurrency(_localCurrency);
+            _budgetState.DeliveryToVladivostokCurrency = _localCurrency;
+        }
+        else
+        {
+            _budgetState.SwitchLocalCurrency(_localCurrency, _budgetState.Rates);
+        }
     }
 
     private bool HasClient(SourceSite source)

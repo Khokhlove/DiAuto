@@ -28,7 +28,7 @@
 
     <div class="car-card-body">
         <div class="car-card-topline">
-            <span class="car-brand-label">@(CarSpecTranslator.TranslateBrand(Listing.BrandName) is { Length: > 0 } brand ? brand : "Автомобиль из Китая")</span>
+            <span class="car-brand-label">@(CarSpecTranslator.TranslateBrand(Listing.BrandName) is { Length: > 0 } brand ? brand : (Listing.BrandName ?? "Автомобиль"))</span>
             @if (Listing.Year is not null)
             {
                 <span class="car-year">@Listing.Year</span>
@@ -61,14 +61,14 @@
 
         <div class="car-card-footer">
             <div class="car-price-block">
-                <strong>@DisplayFormat.Cny(PriceCny ?? Listing.PriceCny)</strong>
+                <strong>@DisplayFormat.Money(PriceCny ?? Listing.PriceCny, Currency)</strong>
                 @if (PriceRub is not null)
                 {
                     <span>@DisplayFormat.Rub(PriceRub.Value)</span>
                 }
                 else
                 {
-                    <span>цена в Китае</span>
+                    <span>цена в источнике</span>
                 }
             </div>
 
@@ -91,7 +91,7 @@
                 <span>Источник: @Listing.SourceSite.Name</span>
                 @if (!string.IsNullOrWhiteSpace(SourceUrl))
                 {
-                    <a href="@SourceUrl" target="_blank" rel="noopener noreferrer">Оригинал на che168.com ↗</a>
+                    <a href="@SourceUrl" target="_blank" rel="noopener noreferrer">Оригинал на @SourceHost ↗</a>
                 }
             </div>
         }
@@ -114,8 +114,26 @@
     [Parameter]
     public decimal? PriceRub { get; set; }
 
+    /// <summary>Валюта источника: CNY / JPY / KRW.</summary>
+    [Parameter]
+    public string Currency { get; set; } = "CNY";
+
     [Parameter]
     public bool ShowSource { get; set; } = true;
+
+    private string SourceHost
+    {
+        get
+        {
+            var baseUrl = Listing.SourceSite?.BaseUrl;
+            if (!string.IsNullOrWhiteSpace(baseUrl) && Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
+            {
+                return uri.Host.Replace("www.", "", StringComparison.OrdinalIgnoreCase);
+            }
+
+            return "площадке";
+        }
+    }
 
     private string MainPhoto =>
         Listing.Photos.OrderBy(x => x.SortOrder).Select(x => x.Url).FirstOrDefault()

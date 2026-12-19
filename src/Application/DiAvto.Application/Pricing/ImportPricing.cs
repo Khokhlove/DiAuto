@@ -116,7 +116,7 @@ public static class ImportPricingCalculator
         breakdown.Lines =
         [
             new ImportCostLine { Title = "Автомобиль", Note = FormatCarNote(p, carPriceRub), AmountRub = carPriceRub },
-            new ImportCostLine { Title = "Осмотр", Note = $"{p.InspectionCny:N0} ¥", AmountRub = inspectionRub },
+            new ImportCostLine { Title = "Осмотр", Note = $"{p.InspectionCny:N0} CNY", AmountRub = inspectionRub },
             new ImportCostLine { Title = "Доставка до Владивостока", AmountRub = deliveryRub },
             new ImportCostLine
             {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using DiAvto.Application.Search;
 
 namespace DiAvto.UI.Formatting;
 
@@ -8,7 +9,36 @@ public static class DisplayFormat
 
     public static string Cny(decimal amount)
     {
-        return amount.ToString("N0", Ru) + " ¥";
+        return Money(amount, "CNY");
+    }
+
+    /// <summary>Сумма в валюте источника: ¥ для юаня/иены, ₩ для воны.</summary>
+    public static string Money(decimal amount, string currency)
+    {
+        return amount.ToString("N0", Ru) + " " + SourceCurrencies.Symbol(currency);
+    }
+
+    public static string MoneyExact(decimal amount, string currency)
+    {
+        return amount.ToString("N2", Ru) + " " + SourceCurrencies.Symbol(currency);
+    }
+
+    public static string PriceRange(decimal? from, decimal? to, string currency)
+    {
+        if (from is null && to is null)
+        {
+            return "Любая цена";
+        }
+
+        var symbol = SourceCurrencies.Symbol(currency);
+        if (from is not null && to is not null)
+        {
+            return $"{from.Value.ToString("N0", Ru)} – {to.Value.ToString("N0", Ru)} {symbol}";
+        }
+
+        return from is not null
+            ? $"от {from.Value.ToString("N0", Ru)} {symbol}"
+            : $"до {to!.Value.ToString("N0", Ru)} {symbol}";
     }
 
     public static string Rub(decimal amount)
