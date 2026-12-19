@@ -561,12 +561,14 @@ public sealed class CatalogTableService
     {
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            var pattern = $"%{filter.Search.Trim()}%";
+            // ToLower().Contains() одинаково работает в SQLite и PostgreSQL
+            // и не зависит от регистрочувствительности LIKE в PostgreSQL.
+            var term = filter.Search.Trim().ToLower();
             query = query.Where(x =>
-                EF.Functions.Like(x.Brand, pattern) ||
-                EF.Functions.Like(x.Model, pattern) ||
-                EF.Functions.Like(x.Note ?? "", pattern) ||
-                EF.Functions.Like(x.Engine, pattern));
+                x.Brand.ToLower().Contains(term) ||
+                x.Model.ToLower().Contains(term) ||
+                (x.Note ?? "").ToLower().Contains(term) ||
+                x.Engine.ToLower().Contains(term));
         }
 
         if (!string.IsNullOrWhiteSpace(filter.CountryImport))

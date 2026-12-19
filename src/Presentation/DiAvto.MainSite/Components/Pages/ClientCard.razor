@@ -3,6 +3,7 @@
 @layout DiAvto.MainSite.Components.Layout.ClientCardLayout
 @inject IClientCardPublicService CardService
 @inject IJSRuntime JS
+@inject ILogger<ClientCard> Logger
 
 <PageTitle>@(_card?.Title ?? "Предложение") — ДИ.авто</PageTitle>
 
@@ -122,6 +123,15 @@ else
                             }
                         </button>
 
+                        <div class="gallery-actions client-gallery-actions">
+                            <span>@_card.PhotoUrls.Count фото</span>
+                            <a class="btn btn-primary btn-sm gallery-download-all"
+                               href="/card/@_card.PublicId/photos.zip" download>
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v10m0 0 4-4m-4 4-4-4M5 19h14" /></svg>
+                                Скачать все фото
+                            </a>
+                        </div>
+
                         @if (_card.PhotoUrls.Count > 1)
                         {
                             <div class="gallery-thumbs">
@@ -136,6 +146,11 @@ else
                                 }
                             </div>
                         }
+                    </div>
+
+                    <div class="client-photo-hint">
+                        <strong>Как сохранить фото на iPhone:</strong> нажмите «Скачать все фото» — архив сохранится в приложении «Файлы»,
+                        где его можно распаковать. Или откройте фото и нажмите «Сохранить в Фото» / удерживайте изображение пальцем.
                     </div>
 
                     <section class="detail-section client-spec-section">
@@ -157,18 +172,31 @@ else
                     @if (_card.PhotoUrls.Count > 1)
                     {
                         <section class="detail-section">
-                            <div class="detail-section-head">
-                                <h2>Фотографии</h2>
-                                <span>@_card.PhotoUrls.Count</span>
+                            <div class="detail-section-head client-photos-head">
+                                <div>
+                                    <h2>Фотографии</h2>
+                                    <span>@_card.PhotoUrls.Count</span>
+                                </div>
+                                <a class="btn btn-sm btn-outline-secondary"
+                                   href="/card/@_card.PublicId/photos.zip" download>
+                                    Скачать все
+                                </a>
                             </div>
                             <div class="photo-grid client-photo-grid">
                                 @for (var i = 0; i < _card.PhotoUrls.Count; i++)
                                 {
                                     var index = i;
-                                    <button type="button" class="photo-grid-item" @onclick="() => OpenLightboxAt(index)"
-                                            aria-label="Открыть фото @(index + 1)">
-                                        <img src="@_card.PhotoUrls[index]" alt="Фото @(index + 1)" loading="lazy" />
-                                    </button>
+                                    <div class="photo-tile">
+                                        <button type="button" class="photo-grid-item" @onclick="() => OpenLightboxAt(index)"
+                                                aria-label="Открыть фото @(index + 1)">
+                                            <img src="@_card.PhotoUrls[index]" alt="Фото @(index + 1)" loading="lazy" />
+                                        </button>
+                                        <a class="photo-tile-download"
+                                           href="/card/@_card.PublicId/photos/@index" download
+                                           title="Скачать фото @(index + 1)" aria-label="Скачать фото @(index + 1)">
+                                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v10m0 0 4-4m-4 4-4-4M5 19h14" /></svg>
+                                        </a>
+                                    </div>
                                 }
                             </div>
                         </section>
@@ -252,6 +280,16 @@ else
             <img src="@_card.PhotoUrls[_lightboxIndex]" alt="Фотография автомобиля" />
             <button type="button" class="lightbox-nav lightbox-next" @onclick="NextPhoto" aria-label="Вперёд">›</button>
             <span class="lightbox-counter">@(_lightboxIndex + 1) / @_card.PhotoUrls.Count</span>
+            <div class="lightbox-photo-actions">
+                <button type="button" class="lightbox-save-btn" @onclick="() => SavePhotoAsync(_lightboxIndex)" disabled="@_savingPhoto">
+                    @(_savingPhoto ? "Готовим…" : "Сохранить в Фото")
+                </button>
+                <a class="lightbox-download-link"
+                   href="/card/@_card.PublicId/photos/@_lightboxIndex" download>
+                    Скачать файл
+                </a>
+            </div>
+            <p class="lightbox-save-hint">На iPhone в меню «Поделиться» выберите «Сохранить изображение».</p>
         </div>
     }
 }
@@ -270,6 +308,7 @@ else
     private ClientCardPublicDto? _card;
     private string _mainImage = "/images/car-placeholder.svg";
     private bool _lightboxOpen;
+    private bool _savingPhoto;
     private int _lightboxIndex;
 
     protected override async Task OnParametersSetAsync()
@@ -288,6 +327,19 @@ else
         _mainImage = _card?.MainPhotoUrl ?? "/images/car-placeholder.svg";
         _lightboxOpen = false;
         _loading = false;
+
+        if (_card is not null)
+        {
+            Logger.LogInformation(
+                "Публичная карточка {PublicId} открыта: {Customer}, фото {PhotoCount}.",
+                _card.PublicId,
+                _card.CustomerName ?? "без имени",
+                _card.PhotoUrls.Count);
+        }
+        else
+        {
+            Logger.LogWarning("Публичная карточка {PublicId} не найдена.", PublicId);
+        }
     }
 
     private void OpenLightbox()
@@ -346,6 +398,29 @@ else
     private async Task PrintAsync()
     {
         await JS.InvokeVoidAsync("window.print");
+    }
+
+    private async Task SavePhotoAsync(int index)
+    {
+        if (_card is null)
+        {
+            return;
+        }
+
+        _savingPhoto = true;
+        try
+        {
+            var url = $"/card/{_card.PublicId}/photos/{index}";
+            await JS.InvokeVoidAsync("diavtoSavePhoto", url, $"car-photo-{index + 1:00}.jpg");
+        }
+        catch (JSException)
+        {
+            // Если браузер не поддерживает Web Share, ссылка ниже позволяет скачать файл напрямую.
+        }
+        finally
+        {
+            _savingPhoto = false;
+        }
     }
 
     private static string Display(string? value)

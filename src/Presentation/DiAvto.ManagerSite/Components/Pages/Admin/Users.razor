@@ -3,13 +3,14 @@
 @rendermode InteractiveServer
 @using System.Security.Claims
 @inject UserManager<ApplicationUser> UserManager
+@inject AccessService Access
 @inject AuditService Audit
 @inject AuthenticationStateProvider AuthenticationStateProvider
 
 <PageTitle>Пользователи — DiAvto · Кабинет менеджера</PageTitle>
 
 <PageHeader Eyebrow="Доступ" Title="Пользователи"
-            Description="Учётные записи и права на разделы кабинета менеджера. Публичной регистрации нет." />
+            Description="Учётные записи, роли и личные права на разделы кабинета менеджера. Публичной регистрации нет." />
 
 @if (_message is not null)
 {
@@ -23,7 +24,11 @@
 <div class="admin-two-col">
     <section class="panel">
         <div class="panel-head">
-            <div><span class="eyebrow">Учётные записи</span><h2>@_users.Count пользователя</h2></div>
+            <div>
+                <span class="eyebrow">Учётные записи</span>
+                <h2>@_users.Count пользователя</h2>
+            </div>
+            <a class="btn btn-sm btn-outline-secondary" href="/admin/roles">Роли и права →</a>
         </div>
 
         @if (_loading)
@@ -38,7 +43,7 @@
                         <tr>
                             <th>Пользователь</th>
                             <th>Роли</th>
-                            <th>Страницы</th>
+                            <th>Доступ</th>
                             <th>Создан</th>
                             <th>Статус</th>
                             <th></th>
@@ -47,12 +52,16 @@
                     <tbody>
                         @foreach (var row in _users)
                         {
-                            <tr>
+                            <tr class="@(row.IsLocked ? "row-muted" : "")">
                                 <td>
                                     <strong>@(row.User.DisplayName ?? row.User.Email)</strong>
                                     <small class="muted">@row.User.Email</small>
                                 </td>
                                 <td>
+                                    @if (row.Roles.Count == 0)
+                                    {
+                                        <span class="muted">Без роли</span>
+                                    }
                                     @foreach (var role in row.Roles)
                                     {
                                         <span class="badge-soft">@RoleLabel(role)</span>
@@ -61,64 +70,119 @@
                                 <td>
                                     @if (row.IsAdmin)
                                     {
-                                        <span class="badge-soft">Все страницы</span>
+                                        <span class="badge-soft">Все разделы</span>
                                     }
-                                    else if (row.PageKeys.Count == 0)
+                                    else if (row.EffectivePages.Count == 0)
                                     {
                                         <span class="muted">Нет доступа</span>
                                     }
                                     else
                                     {
-                                        <span>@row.PageKeys.Count из @AdminPageAccess.Pages.Count</span>
+                                        <span>@row.EffectivePages.Count из @AdminPageAccess.Pages.Count</span>
                                     }
                                 </td>
                                 <td class="muted">@DisplayFormat.Date(row.User.CreatedAt)</td>
                                 <td>
-                                    <span class="status-badge @(row.User.LockoutEnd > DateTimeOffset.UtcNow ? "status-failed" : "status-completed")">
-                                        <span class="status-dot"></span>@(row.User.LockoutEnd > DateTimeOffset.UtcNow ? "заблокирован" : "активен")
+                                    <span class="status-badge @(row.IsLocked ? "status-failed" : "status-completed")">
+                                        <span class="status-dot"></span>@(row.IsLocked ? "заблокирован" : "активен")
                                     </span>
                                 </td>
                                 <td class="table-actions">
-                                    @if (!row.IsAdmin)
-                                    {
-                                        <button class="link-button" @onclick="() => TogglePermissions(row.User)" disabled="@_busy">
-                                            @(_permissionsUserId == row.User.Id ? "Скрыть права" : "Права")
-                                        </button>
-                                    }
-                                    @if (!row.Roles.Contains("Admin"))
-                                    {
-                                        <button class="link-button" @onclick="() => AddAdminAsync(row.User)" disabled="@_busy">Сделать администратором</button>
-                                    }
-                                    else if (!string.Equals(row.User.Email, _currentAdminEmail, StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        <button class="link-button danger" @onclick="() => RemoveAdminAsync(row.User)" disabled="@_busy">Снять администратора</button>
-                                    }
+                                    <button class="link-button" @onclick="() => ToggleEditor(row.User)" disabled="@_busy">
+                                        @(_expandedUserId == row.User.Id ? "Скрыть" : "Права")
+                                    </button>
                                 </td>
                             </tr>
 
-                            @if (_permissionsUserId == row.User.Id && !row.IsAdmin)
+                            @if (_expandedUserId == row.User.Id)
                             {
                                 <tr class="permissions-row">
                                     <td colspan="6">
                                         <div class="permissions-editor">
                                             <div class="permissions-head">
                                                 <div>
-                                                    <strong>Права на страницы</strong>
-                                                    <span>@row.User.Email</span>
+                                                    <strong>Права пользователя</strong>
+                                                    <span>@(row.User.DisplayName is { Length: > 0 } dn ? $"{dn} · {row.User.Email}" : row.User.Email)</span>
                                                 </div>
-                                                <button class="btn btn-sm btn-outline-secondary" @onclick="ClosePermissions">Закрыть</button>
+                                                <button class="btn btn-sm btn-outline-secondary" @onclick="CloseEditor">Закрыть</button>
                                             </div>
 
-                                            <div class="permissions-grid">
-                                                @foreach (var definition in AdminPageAccess.Pages)
+                                            <div class="permissions-section">
+                                                <div class="permissions-section-title">Роли <small>наборы прав из раздела «Роли и права»</small></div>
+                                                <div class="permissions-grid">
+                                                    @foreach (var role in _roles)
+                                                    {
+                                                        <label class="checkbox-row permission-item">
+                                                            <input type="checkbox"
+                                                                   checked="@row.Roles.Contains(role.Name, StringComparer.OrdinalIgnoreCase)"
+                                                                   disabled="@_busy"
+                                                                   @onchange="e => ToggleRoleAsync(row.User, role.Name, e.Value is true)" />
+                                                            <span class="permission-copy">
+                                                                <strong>@RoleLabel(role.Name)</strong>
+                                                                <small>@(string.IsNullOrWhiteSpace(role.Description) ? $"{role.PageKeys.Count} разд." : role.Description)</small>
+                                                            </span>
+                                                        </label>
+                                                    }
+                                                </div>
+                                                @if (_roles.Count == 0)
                                                 {
-                                                    <label class="checkbox-row">
-                                                        <input type="checkbox"
-                                                               checked="@row.PageKeys.Contains(definition.Key)"
-                                                               disabled="@_busy"
-                                                               @onchange="e => TogglePageAsync(row.User, definition.Key, e.Value is true)" />
-                                                        <span>@definition.Title</span>
-                                                    </label>
+                                                    <p class="muted">Роли не найдены. Создайте их на странице «Роли и права».</p>
+                                                }
+                                            </div>
+
+                                            <div class="permissions-section">
+                                                <div class="permissions-section-title">
+                                                    Права на разделы
+                                                    <small>отмеченные через роль изменить здесь нельзя — измените роль или снимите её</small>
+                                                </div>
+                                                <div class="permissions-grid">
+                                                    @foreach (var definition in AdminPageAccess.Pages)
+                                                    {
+                                                        var viaRole = row.IsAdmin || row.RolePages.Contains(definition.Key);
+                                                        var checkedPage = row.EffectivePages.Contains(definition.Key);
+                                                        var roleSource = RoleSourceLabel(row, definition.Key);
+                                                        <label class="checkbox-row permission-item @(viaRole ? "permission-via-role" : "")">
+                                                            <input type="checkbox"
+                                                                   checked="@checkedPage"
+                                                                   disabled="@(_busy || viaRole)"
+                                                                   @onchange="e => TogglePageAsync(row.User, definition.Key, e.Value is true)" />
+                                                            <span class="permission-copy">
+                                                                <strong>@definition.Title</strong>
+                                                                <small>@(roleSource ?? definition.Description)</small>
+                                                            </span>
+                                                        </label>
+                                                    }
+                                                </div>
+                                            </div>
+
+                                            <div class="permissions-section">
+                                                <div class="permissions-section-title">Безопасность учётной записи</div>
+                                                <div class="permission-actions">
+                                                    <div class="permission-password-row">
+                                                        <input class="form-control" type="password" autocomplete="new-password"
+                                                               placeholder="Новый пароль (минимум 5 символов)"
+                                                               value="@_resetPassword"
+                                                               @oninput="e => _resetPassword = e.Value?.ToString() ?? string.Empty" />
+                                                        <button class="btn btn-sm btn-outline-secondary"
+                                                                @onclick="() => ResetPasswordAsync(row.User)"
+                                                                disabled="@(_busy || string.IsNullOrWhiteSpace(_resetPassword))">
+                                                            Сменить пароль
+                                                        </button>
+                                                    </div>
+                                                    <div class="permission-action-buttons">
+                                                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleLockAsync(row)"
+                                                                disabled="@(_busy || row.User.Id == _currentUserId)">
+                                                            @(row.IsLocked ? "Разблокировать" : "Заблокировать")
+                                                        </button>
+                                                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteUserAsync(row)"
+                                                                disabled="@(_busy || row.User.Id == _currentUserId)">
+                                                            Удалить пользователя
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                @if (row.User.Id == _currentUserId)
+                                                {
+                                                    <p class="field-help">Это ваша учётная запись: заблокировать или удалить её нельзя.</p>
                                                 }
                                             </div>
                                         </div>
@@ -139,7 +203,7 @@
 
         <div class="form-grid">
             <div class="form-field span-2">
-                <label>Электронная почта</label>
+                <label>Электронная почта / логин</label>
                 <input class="form-control" type="email" @bind="_newEmail" placeholder="manager@diavto.local" />
             </div>
             <div class="form-field span-2">
@@ -148,17 +212,29 @@
             </div>
             <div class="form-field span-2">
                 <label>Пароль</label>
-                <input class="form-control" type="password" @bind="_newPassword" placeholder="Минимум 5 символов" />
+                <input class="form-control" type="password" autocomplete="new-password" @bind="_newPassword" placeholder="Минимум 5 символов" />
                 <small class="field-help">Можно использовать простой пароль для внутреннего контура.</small>
             </div>
             <div class="form-field span-2">
-                <label>Роль</label>
-                <select class="form-select" @bind="_newRole">
-                    <option value="Manager">Менеджер</option>
-                    <option value="Admin">Администратор</option>
-                </select>
+                <label>Роли (наборы прав)</label>
+                <div class="permissions-grid role-assign-grid">
+                    @foreach (var role in _roles)
+                    {
+                        <label class="checkbox-row permission-item">
+                            <input type="checkbox"
+                                   checked="@_selectedNewRoles.Contains(role.Name)"
+                                   disabled="@_busy"
+                                   @onchange="e => ToggleNewRole(role.Name, e.Value is true)" />
+                            <span class="permission-copy">
+                                <strong>@RoleLabel(role.Name)</strong>
+                                <small>@(string.IsNullOrWhiteSpace(role.Description) ? $"{role.PageKeys.Count} разд." : role.Description)</small>
+                            </span>
+                        </label>
+                    }
+                </div>
                 <small class="field-help">
-                    Администратор видит все разделы. Менеджер получает базовый набор, остальные страницы выдаются в таблице.
+                    Администратор видит все разделы. Остальным пользователям права дают назначенные роли;
+                    дополнительные личные права можно выдать после создания в строке «Права».
                 </small>
             </div>
         </div>
@@ -176,8 +252,6 @@
 </div>
 
 @code {
-    private static readonly string[] DefaultManagerPages = ["dashboard", "searches", "listings"];
-
     private bool _loading = true;
     private bool _busy;
     private string? _message;
@@ -185,36 +259,84 @@
     private string _newEmail = "";
     private string _newDisplayName = "";
     private string _newPassword = "";
-    private string _newRole = "Manager";
-    private string? _currentAdminEmail;
-    private string? _permissionsUserId;
+    private string _resetPassword = "";
+    private string? _currentUserId;
+    private string? _expandedUserId;
+    private int _adminCount;
     private List<UserRow> _users = [];
+    private List<RoleInfo> _roles = [];
+    private Dictionary<string, List<string>> _rolePagesMap = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _selectedNewRoles = new(StringComparer.OrdinalIgnoreCase) { AdminPageAccess.ManagerRole };
 
     protected override async Task OnInitializedAsync()
     {
         var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
-        _currentAdminEmail = state.User.Identity?.Name;
+        _currentUserId = UserManager.GetUserId(state.User);
         await LoadAsync();
         _loading = false;
     }
 
     private async Task LoadAsync()
     {
+        _roles = await Access.GetRolesAsync();
+        _rolePagesMap = await Access.GetRolePagesMapAsync();
+
+        // Убираем из выбранных ролей те, что были удалены.
+        var roleNames = _roles.Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _selectedNewRoles.RemoveWhere(x => !roleNames.Contains(x));
+
         var users = UserManager.Users.OrderBy(x => x.CreatedAt).ToList();
-        _users = [];
+        var rows = new List<UserRow>();
+        var adminCount = 0;
 
         foreach (var user in users)
         {
-            var roles = (await UserManager.GetRolesAsync(user)).ToList();
-            var claims = await UserManager.GetClaimsAsync(user);
-            var pages = claims
-                .Where(x => x.Type == AdminPageAccess.ClaimType)
-                .Select(x => x.Value)
-                .Distinct(StringComparer.Ordinal)
+            var roles = (await UserManager.GetRolesAsync(user))
+                .OrderBy(RoleSortOrder)
+                .ThenBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var directPages = await Access.GetUserDirectPagesAsync(user);
+            var isAdmin = roles.Contains(AdminPageAccess.AdminRole, StringComparer.OrdinalIgnoreCase);
+            if (isAdmin)
+            {
+                adminCount++;
+            }
+
+            var rolePages = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var role in roles)
+            {
+                if (_rolePagesMap.TryGetValue(role, out var pages))
+                {
+                    foreach (var page in pages)
+                    {
+                        rolePages.Add(page);
+                    }
+                }
+            }
+
+            var effectiveSet = new HashSet<string>(rolePages, StringComparer.Ordinal);
+            foreach (var page in directPages)
+            {
+                effectiveSet.Add(page);
+            }
+
+            var effective = AdminPageAccess.Pages
+                .Where(x => effectiveSet.Contains(x.Key))
+                .Select(x => x.Key)
                 .ToList();
 
-            _users.Add(new UserRow(user, roles, pages));
+            rows.Add(new UserRow(
+                user,
+                roles,
+                directPages,
+                rolePages,
+                effective,
+                isAdmin,
+                user.LockoutEnd > DateTimeOffset.UtcNow));
         }
+
+        _adminCount = adminCount;
+        _users = rows;
     }
 
     private async Task CreateUserAsync()
@@ -228,16 +350,27 @@
             return;
         }
 
+        var selectedRoles = _selectedNewRoles
+            .Where(x => _roles.Any(r => string.Equals(r.Name, x, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+
+        if (selectedRoles.Count == 0)
+        {
+            _error = "Выберите хотя бы одну роль.";
+            return;
+        }
+
         _busy = true;
 
         try
         {
+            var email = _newEmail.Trim();
             var user = new ApplicationUser
             {
-                UserName = _newEmail.Trim(),
-                Email = _newEmail.Trim(),
+                UserName = email,
+                Email = email,
                 EmailConfirmed = true,
-                DisplayName = string.IsNullOrWhiteSpace(_newDisplayName) ? _newEmail.Trim() : _newDisplayName.Trim()
+                DisplayName = string.IsNullOrWhiteSpace(_newDisplayName) ? email : _newDisplayName.Trim()
             };
 
             var result = await UserManager.CreateAsync(user, _newPassword);
@@ -247,18 +380,22 @@
                 return;
             }
 
-            await UserManager.AddToRoleAsync(user, _newRole);
-
-            if (!string.Equals(_newRole, "Admin", StringComparison.Ordinal))
+            foreach (var role in selectedRoles)
             {
-                await GrantDefaultPagesAsync(user);
+                var roleResult = await UserManager.AddToRoleAsync(user, role);
+                if (!roleResult.Succeeded)
+                {
+                    _error = string.Join("; ", roleResult.Errors.Select(x => x.Description));
+                    return;
+                }
             }
 
-            await Audit.LogAsync("user.create", $"Создан пользователь {user.Email} с ролью {_newRole}.");
+            await Audit.LogAsync("user.create", $"Создан пользователь {user.Email}. Роли: {string.Join(", ", selectedRoles)}.");
             _message = $"Пользователь {user.Email} создан.";
             _newEmail = "";
             _newDisplayName = "";
             _newPassword = "";
+            _selectedNewRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { AdminPageAccess.ManagerRole };
             await LoadAsync();
         }
         catch (Exception ex)
@@ -271,16 +408,80 @@
         }
     }
 
-    private void TogglePermissions(ApplicationUser user)
+    private void ToggleEditor(ApplicationUser user)
     {
         _message = null;
         _error = null;
-        _permissionsUserId = _permissionsUserId == user.Id ? null : user.Id;
+        _resetPassword = "";
+        _expandedUserId = _expandedUserId == user.Id ? null : user.Id;
     }
 
-    private void ClosePermissions()
+    private void CloseEditor()
     {
-        _permissionsUserId = null;
+        _expandedUserId = null;
+        _resetPassword = "";
+    }
+
+    private void ToggleNewRole(string roleName, bool selected)
+    {
+        if (selected)
+        {
+            _selectedNewRoles.Add(roleName);
+        }
+        else
+        {
+            _selectedNewRoles.Remove(roleName);
+        }
+    }
+
+    private async Task ToggleRoleAsync(ApplicationUser user, string roleName, bool granted)
+    {
+        _busy = true;
+        _message = null;
+        _error = null;
+
+        try
+        {
+            if (!granted &&
+                user.Id == _currentUserId &&
+                string.Equals(roleName, AdminPageAccess.AdminRole, StringComparison.OrdinalIgnoreCase))
+            {
+                _error = "Нельзя снять роль администратора с самого себя.";
+                return;
+            }
+
+            var current = (await UserManager.GetRolesAsync(user)).ToList();
+            var desired = new List<string>(current);
+            if (granted)
+            {
+                if (!desired.Contains(roleName, StringComparer.OrdinalIgnoreCase))
+                {
+                    desired.Add(roleName);
+                }
+            }
+            else
+            {
+                desired.RemoveAll(x => string.Equals(x, roleName, StringComparison.OrdinalIgnoreCase));
+            }
+
+            var (ok, error) = await Access.SetUserRolesAsync(user, desired, _adminCount);
+            if (!ok)
+            {
+                _error = error;
+                return;
+            }
+
+            await LoadAsync();
+            _message = $"Роли пользователя {user.Email} обновлены.";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private async Task TogglePageAsync(ApplicationUser user, string pageKey, bool granted)
@@ -291,24 +492,15 @@
 
         try
         {
-            var claims = await UserManager.GetClaimsAsync(user);
-            var existing = claims.FirstOrDefault(x => x.Type == AdminPageAccess.ClaimType && x.Value == pageKey);
-
-            if (granted && existing is null)
+            var (ok, error) = await Access.SetUserPageAsync(user, pageKey, granted);
+            if (!ok)
             {
-                await UserManager.AddClaimAsync(user, new Claim(AdminPageAccess.ClaimType, pageKey));
-                await UserManager.UpdateSecurityStampAsync(user);
-                await Audit.LogAsync("user.page.grant", $"{user.Email}: выдан доступ к «{pageKey}».");
-            }
-            else if (!granted && existing is not null)
-            {
-                await UserManager.RemoveClaimAsync(user, existing);
-                await UserManager.UpdateSecurityStampAsync(user);
-                await Audit.LogAsync("user.page.revoke", $"{user.Email}: снят доступ к «{pageKey}».");
+                _error = error;
+                return;
             }
 
             await LoadAsync();
-            _message = "Права обновлены.";
+            _message = $"Права пользователя {user.Email} обновлены.";
         }
         catch (Exception ex)
         {
@@ -320,30 +512,7 @@
         }
     }
 
-    private async Task GrantDefaultPagesAsync(ApplicationUser user)
-    {
-        var claims = await UserManager.GetClaimsAsync(user);
-
-        foreach (var pageKey in DefaultManagerPages)
-        {
-            if (!claims.Any(x => x.Type == AdminPageAccess.ClaimType && x.Value == pageKey))
-            {
-                await UserManager.AddClaimAsync(user, new Claim(AdminPageAccess.ClaimType, pageKey));
-            }
-        }
-    }
-
-    private async Task AddAdminAsync(ApplicationUser user)
-    {
-        await ChangeRoleAsync(user, "Admin", true);
-    }
-
-    private async Task RemoveAdminAsync(ApplicationUser user)
-    {
-        await ChangeRoleAsync(user, "Admin", false);
-    }
-
-    private async Task ChangeRoleAsync(ApplicationUser user, string role, bool add)
+    private async Task ToggleLockAsync(UserRow row)
     {
         _busy = true;
         _message = null;
@@ -351,20 +520,23 @@
 
         try
         {
-            if (add)
+            if (!row.IsLocked && row.IsAdmin && _adminCount <= 1)
             {
-                await UserManager.AddToRoleAsync(user, role);
-            }
-            else
-            {
-                await UserManager.RemoveFromRoleAsync(user, role);
-                await GrantDefaultPagesAsync(user);
+                _error = "Нельзя заблокировать последнего администратора.";
+                return;
             }
 
-            await UserManager.UpdateSecurityStampAsync(user);
-            await Audit.LogAsync("user.role", $"{(add ? "Выдана" : "Снята")} роль {role} для {user.Email}.");
-            _message = "Роли обновлены.";
+            var (ok, error) = await Access.SetUserLockedAsync(row.User, !row.IsLocked);
+            if (!ok)
+            {
+                _error = error;
+                return;
+            }
+
             await LoadAsync();
+            _message = row.IsLocked
+                ? $"Пользователь {row.User.Email} разблокирован."
+                : $"Пользователь {row.User.Email} заблокирован.";
         }
         catch (Exception ex)
         {
@@ -376,16 +548,112 @@
         }
     }
 
-    private sealed record UserRow(ApplicationUser User, List<string> Roles, List<string> PageKeys)
+    private async Task ResetPasswordAsync(ApplicationUser user)
     {
-        public bool IsAdmin => Roles.Contains("Admin");
+        _busy = true;
+        _message = null;
+        _error = null;
+
+        try
+        {
+            var (ok, error) = await Access.ResetPasswordAsync(user, _resetPassword);
+            if (!ok)
+            {
+                _error = error;
+                return;
+            }
+
+            _resetPassword = "";
+            _message = $"Пароль пользователя {user.Email} изменён.";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteUserAsync(UserRow row)
+    {
+        _busy = true;
+        _message = null;
+        _error = null;
+
+        try
+        {
+            if (row.User.Id == _currentUserId)
+            {
+                _error = "Нельзя удалить собственную учётную запись.";
+                return;
+            }
+
+            var (ok, error) = await Access.DeleteUserAsync(row.User, _adminCount);
+            if (!ok)
+            {
+                _error = error;
+                return;
+            }
+
+            _expandedUserId = null;
+            await LoadAsync();
+            _message = $"Пользователь {row.User.Email} удалён.";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private string? RoleSourceLabel(UserRow row, string pageKey)
+    {
+        if (row.IsAdmin)
+        {
+            return "через роль «Администратор» — все разделы";
+        }
+
+        var owners = row.Roles
+            .Where(role => _rolePagesMap.TryGetValue(role, out var pages) && pages.Contains(pageKey))
+            .Select(RoleLabel)
+            .ToList();
+
+        return owners.Count > 0 ? $"через роль: {string.Join(", ", owners)}" : null;
+    }
+
+    private static int RoleSortOrder(string role)
+    {
+        if (string.Equals(role, AdminPageAccess.AdminRole, StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        if (string.Equals(role, AdminPageAccess.ManagerRole, StringComparison.OrdinalIgnoreCase))
+        {
+            return 1;
+        }
+
+        return 2;
     }
 
     private static string RoleLabel(string role) => role switch
     {
-        "Admin" => "Администратор",
-        "Manager" => "Менеджер",
+        AdminPageAccess.AdminRole => "Администратор",
+        AdminPageAccess.ManagerRole => "Менеджер",
         _ => role
     };
-}
 
+    private sealed record UserRow(
+        ApplicationUser User,
+        List<string> Roles,
+        List<string> DirectPages,
+        HashSet<string> RolePages,
+        List<string> EffectivePages,
+        bool IsAdmin,
+        bool IsLocked);
+}

@@ -18,7 +18,7 @@ public class PublicContentSeedTests
             .Options;
 
         await using var db = new DiAvtoDbContext(options);
-        await db.Database.MigrateAsync();
+        await db.Database.EnsureCreatedAsync();
         await PublicContentSeeder.SeedAsync(db);
 
         Assert.Equal(140, await db.ShowcaseCars.CountAsync());
@@ -41,7 +41,7 @@ public class PublicContentSeedTests
             .Options;
 
         await using var db = new DiAvtoDbContext(options);
-        await db.Database.MigrateAsync();
+        await db.Database.EnsureCreatedAsync();
         await PublicContentSeeder.SeedAsync(db);
 
         var first = await db.ShowcaseCars

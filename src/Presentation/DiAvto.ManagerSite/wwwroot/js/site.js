@@ -184,6 +184,13 @@
         if (counter) {
             counter.textContent = (galleryIndex + 1) + " / " + galleryImages.length;
         }
+
+        const download = document.getElementById("lightboxDownload");
+        const carId = lightbox.getAttribute("data-car-id");
+        if (download && carId) {
+            download.setAttribute("href", "/cars/" + carId + "/photos/" + galleryIndex);
+            download.setAttribute("download", "");
+        }
     }
 
     function openGallery(src) {

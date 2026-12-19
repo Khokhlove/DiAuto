@@ -11,6 +11,7 @@
 @inject ILogger<Login> Logger
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
+@inject AuditService Audit
 
 <PageTitle>Вход — DiAvto</PageTitle>
 
@@ -89,7 +90,8 @@
 
         if (result.Succeeded)
         {
-            Logger.LogInformation("Администратор вошёл в систему.");
+            Logger.LogInformation("Пользователь {Login} вошёл в систему.", Input.Email);
+            await Audit.LogForUserAsync(Input.Email, "auth.login", "Успешный вход в кабинет менеджера.");
             var returnUrl = ReturnUrl;
             if (!string.IsNullOrWhiteSpace(returnUrl) &&
                 (!Uri.TryCreate(returnUrl, UriKind.Relative, out _) || returnUrl.StartsWith("//", StringComparison.Ordinal)))
@@ -101,11 +103,14 @@
         }
         else if (result.IsLockedOut)
         {
-            Logger.LogWarning("Учётная запись заблокирована.");
+            Logger.LogWarning("Учётная запись {Login} заблокирована.", Input.Email);
+            await Audit.LogForUserAsync(Input.Email, "auth.login.locked", "Попытка входа в заблокированную учётную запись.");
             RedirectManager.RedirectTo("Account/Lockout");
         }
         else
         {
+            Logger.LogWarning("Неудачная попытка входа: {Login}.", Input.Email);
+            await Audit.LogForUserAsync(Input.Email, "auth.login.failed", "Неудачная попытка входа.");
             errorMessage = "Неверный логин или пароль.";
         }
     }

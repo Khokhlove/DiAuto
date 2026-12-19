@@ -1,6 +1,7 @@
 [Unit]
 Description=DiAvto manager site (admin.diautogo.ru)
-After=network.target
+After=network.target postgresql.service docker.service
+Wants=postgresql.service
 
 [Service]
 Type=simple
@@ -11,7 +12,10 @@ ExecStart=/opt/diavto/manager/DiAvto.ManagerSite
 Restart=always
 RestartSec=5
 Environment=ASPNETCORE_ENVIRONMENT=Production
-Environment="ConnectionStrings__DefaultConnection=Data Source=/opt/diavto/Data/diavto.db;Cache=Shared"
+# Секреты и строка подключения к PostgreSQL: /etc/diavto/diavto.env (chmod 600, owner root)
+EnvironmentFile=/etc/diavto/diavto.env
+Environment=Database__Provider=Postgres
+Environment=Logging__FilePath=/opt/diavto/logs/manager-.log
 Environment=Seed__AdminUserName=admin
 Environment=Seed__AdminEmail=admin
 # Пароль задаётся вручную на сервере и не хранится в репозитории:

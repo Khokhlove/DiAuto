@@ -3,6 +3,7 @@
 @inject SearchJobQueue SearchJobQueue
 @inject SearchProgressStore SearchProgressStore
 @inject NavigationManager NavigationManager
+@inject AuditService Audit
 @implements IDisposable
 
 <div class="search-panel" id="search">
@@ -518,6 +519,9 @@
         try
         {
             var request = await SearchExecutionService.PrepareAsync(criteria, cancellationToken);
+            await Audit.LogAsync(
+                "search.create",
+                $"Поиск {request.PublicId}: {request.BrandName} {request.SeriesName}, годы {request.YearFrom?.ToString() ?? "—"}–{request.YearTo?.ToString() ?? "—"}, бюджет {criteria.PriceFrom:N0}–{criteria.PriceTo:N0} {criteria.PriceCurrency}.");
             _progress = SearchProgressStore.Get(request.PublicId);
 
             await SearchJobQueue.EnqueueAsync(new SearchJob(request.PublicId), cancellationToken);

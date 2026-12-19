@@ -5,6 +5,11 @@
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Serilog.Sinks.File" />
+    <PackageReference Include="Serilog.Sinks.Seq" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\Application\DiAvto.Application\DiAvto.Application.csproj" />
     <ProjectReference Include="..\..\Domain\DiAvto.Domain\DiAvto.Domain.csproj" />
     <ProjectReference Include="..\..\Infrastructure\DiAvto.Infrastructure\DiAvto.Infrastructure.csproj" />

@@ -1,4 +1,7 @@
+using System.Security.Claims;
+using DiAvto.Application.Access;
 using DiAvto.Domain;
+using DiAvto.Infrastructure;
 using DiAvto.ManagerSite.Features.Catalog;
 using DiAvto.ManagerSite.Features.Settings;
 using Microsoft.AspNetCore.Identity;
@@ -9,6 +12,8 @@ namespace DiAvto.ManagerSite.Data.Seed;
 
 public static class DbSeeder
 {
+    private static readonly string[] DefaultManagerPages = ["dashboard", "searches", "listings"];
+
     public static async Task InitializeAsync(IServiceProvider services)
     {
         using var scope = services.CreateScope();
@@ -18,8 +23,8 @@ public static class DbSeeder
         var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger("DbSeeder");
         var options = provider.GetRequiredService<IOptions<SeedOptions>>().Value;
 
-        await db.Database.MigrateAsync();
-        logger.LogInformation("Миграции базы данных применены.");
+        await DatabaseInitializer.EnsureSchemaAsync(db);
+        logger.LogInformation("Схема базы данных применена.");
 
         await SeedRolesAsync(provider);
         await SeedAdminAsync(provider, options, logger);
@@ -34,11 +39,32 @@ public static class DbSeeder
     {
         var roleManager = provider.GetRequiredService<RoleManager<IdentityRole>>();
 
-        foreach (var role in new[] { "Admin", "Manager" })
+        foreach (var roleName in new[] { AdminPageAccess.AdminRole, AdminPageAccess.ManagerRole })
         {
-            if (!await roleManager.RoleExistsAsync(role))
+            var role = await roleManager.FindByNameAsync(roleName);
+            if (role is null)
             {
-                await roleManager.CreateAsync(new IdentityRole(role));
+                role = new IdentityRole(roleName);
+                await roleManager.CreateAsync(role);
+            }
+
+            var claims = await roleManager.GetClaimsAsync(role);
+
+            if (roleName == AdminPageAccess.ManagerRole && claims.Count == 0)
+            {
+                // Базовый набор прав для роли «Менеджер». Администратор может изменить его на странице «Роли и права».
+                foreach (var pageKey in DefaultManagerPages)
+                {
+                    await roleManager.AddClaimAsync(role, new Claim(AdminPageAccess.ClaimType, pageKey));
+                }
+            }
+
+            if (!claims.Any(x => x.Type == AdminPageAccess.RoleDescriptionClaimType))
+            {
+                var description = roleName == AdminPageAccess.AdminRole
+                    ? "Полный доступ ко всем разделам (системная роль)."
+                    : "Базовый доступ менеджера: дашборд, поиски, автомобили.";
+                await roleManager.AddClaimAsync(role, new Claim(AdminPageAccess.RoleDescriptionClaimType, description));
             }
         }
     }

@@ -8,8 +8,13 @@ public sealed class DiAvtoDbContextFactory : IDesignTimeDbContextFactory<DiAvtoD
 {
     public DiAvtoDbContext CreateDbContext(string[] args)
     {
+        // Используется только при генерации миграций PostgreSQL (dotnet ef).
+        var connectionString =
+            Environment.GetEnvironmentVariable("DIAVTO_MIGRATIONS_CONNECTION")
+            ?? "Host=127.0.0.1;Port=5432;Database=diavto;Username=diavto;Password=diavto";
+
         var options = new DbContextOptionsBuilder<DiAvtoDbContext>()
-            .UseSqlite("Data Source=Data/diavto.db;Cache=Shared")
+            .UseNpgsql(connectionString)
             .Options;
 
         return new DiAvtoDbContext(options);

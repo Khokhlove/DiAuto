@@ -2,16 +2,46 @@
 @attribute [Authorize(Policy = "AdminPage.audit")]
 @rendermode InteractiveServer
 @inject AuditService AuditLogService
+@inject IConfiguration Configuration
 
 <PageTitle>Журнал — DiAvto · Кабинет менеджера</PageTitle>
 
 <PageHeader Eyebrow="Система" Title="Журнал действий"
-            Description="Кто и когда менял настройки, запускал синхронизацию или обновлял данные." />
+            Description="Кто, когда и что делал: входы, поиски, карточки, скачивание фото, экспорт, настройки и права.">
+    <Actions>
+        @if (!string.IsNullOrWhiteSpace(SeqUrl))
+        {
+            <a class="btn btn-outline-secondary btn-sm" href="@SeqUrl" target="_blank" rel="noopener noreferrer">Открыть Seq ↗</a>
+        }
+    </Actions>
+</PageHeader>
 
 <section class="panel">
     <div class="panel-head">
-        <div><span class="eyebrow">События</span><h2>Последние 200 записей</h2></div>
-        <span class="badge-soft">@_items.Count</span>
+        <div>
+            <span class="eyebrow">События</span>
+            <h2>@_items.Count записей@(_hasFilters ? " по фильтру" : " (последние)")</h2>
+        </div>
+        <button class="btn btn-sm btn-outline-secondary" @onclick="LoadAsync" disabled="@_loading">Обновить</button>
+    </div>
+
+    <div class="audit-filters">
+        <div class="form-field">
+            <label>Пользователь</label>
+            <input class="form-control" @bind="_userFilter" placeholder="email или логин" />
+        </div>
+        <div class="form-field">
+            <label>Действие</label>
+            <input class="form-control" @bind="_actionFilter" placeholder="например, cards.create" />
+        </div>
+        <div class="form-field audit-filter-query">
+            <label>Поиск по деталям</label>
+            <input class="form-control" @bind="_queryFilter" placeholder="текст, путь или IP" />
+        </div>
+        <div class="audit-filter-actions">
+            <button class="btn btn-primary" @onclick="LoadAsync" disabled="@_loading">Найти</button>
+            <button class="btn btn-outline-secondary" @onclick="ResetFiltersAsync" disabled="@_loading">Сбросить</button>
+        </div>
     </div>
 
     @if (_loading)
@@ -21,36 +51,95 @@
     else
     {
         <div class="table-wrap">
-            <table class="data-table">
-                <thead><tr><th>Время</th><th>Пользователь</th><th>Действие</th><th>Детали</th></tr></thead>
+            <table class="data-table audit-table">
+                <thead>
+                    <tr>
+                        <th>Время</th>
+                        <th>Пользователь</th>
+                        <th>Действие</th>
+                        <th>IP / путь</th>
+                        <th>Детали</th>
+                    </tr>
+                </thead>
                 <tbody>
                     @foreach (var item in _items)
                     {
                         <tr>
-                            <td class="muted">@DisplayFormat.Date(item.CreatedAt)</td>
+                            <td class="muted audit-time">@DisplayFormat.Date(item.CreatedAt)</td>
                             <td>@item.UserName</td>
                             <td><span class="badge-soft mono">@item.Action</span></td>
+                            <td class="muted wrap audit-origin">
+                                @if (!string.IsNullOrWhiteSpace(item.IpAddress))
+                                {
+                                    <span class="mono">@item.IpAddress</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(item.Path))
+                                {
+                                    <small class="mono">@item.Path</small>
+                                }
+                                @if (string.IsNullOrWhiteSpace(item.IpAddress) && string.IsNullOrWhiteSpace(item.Path))
+                                {
+                                    <span>—</span>
+                                }
+                            </td>
                             <td class="muted wrap">@item.Details</td>
                         </tr>
                     }
                     @if (_items.Count == 0)
                     {
-                        <tr><td colspan="4" class="table-empty">Пока нет записей.</td></tr>
+                        <tr><td colspan="5" class="table-empty">Записей не найдено.</td></tr>
                     }
                 </tbody>
             </table>
         </div>
+        <p class="table-note">
+            Журнал хранится в PostgreSQL и дублируется в Seq вместе с техническими логами запросов (IP, User-Agent, статус, время ответа).
+            IP-адрес фиксируется и для действий из интерактивного кабинета (через SignalR-соединение); путь HTTP-запроса заполняется для обычных HTTP-действий.
+        </p>
     }
 </section>
 
 @code {
     private bool _loading = true;
     private List<AdminAuditLog> _items = [];
+    private string? _userFilter;
+    private string? _actionFilter;
+    private string? _queryFilter;
+
+    private string? SeqUrl => Configuration["Seq:PublicUrl"];
+
+    private bool _hasFilters =>
+        !string.IsNullOrWhiteSpace(_userFilter) ||
+        !string.IsNullOrWhiteSpace(_actionFilter) ||
+        !string.IsNullOrWhiteSpace(_queryFilter);
 
     protected override async Task OnInitializedAsync()
     {
-        _items = await AuditLogService.GetRecentAsync(200);
-        _loading = false;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _items = await AuditLogService.GetRecentAsync(
+                500,
+                _userFilter,
+                _actionFilter,
+                _queryFilter);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ResetFiltersAsync()
+    {
+        _userFilter = null;
+        _actionFilter = null;
+        _queryFilter = null;
+        await LoadAsync();
     }
 }
-

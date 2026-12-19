@@ -1,11 +1,11 @@
 using System.Globalization;
-using System.IO.Compression;
 using System.Net.Http.Headers;
 using DiAvto.ManagerSite.Components;
 using DiAvto.ManagerSite.Components.Account;
 using DiAvto.ManagerSite.Data;
 using DiAvto.ManagerSite.Data.Seed;
 using DiAvto.Application.Access;
+using DiAvto.ManagerSite.Features.Access;
 using DiAvto.ManagerSite.Features.Audit;
 using DiAvto.ManagerSite.Features.Cards;
 using DiAvto.ManagerSite.Features.Catalog;
@@ -22,15 +22,21 @@ using DiAvto.Application.Search;
 using DiAvto.ManagerSite.Features.Settings;
 using DiAvto.ManagerSite.Features.Translation;
 using DiAvto.Infrastructure;
+using DiAvto.Infrastructure.Services;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Serilog;
+using Serilog.Events;
 
 var culture = CultureInfo.GetCultureInfo("ru-RU");
 CultureInfo.DefaultThreadCurrentCulture = culture;
 CultureInfo.DefaultThreadCurrentUICulture = culture;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.ClearProviders();
+builder.Services.AddDiAvtoLogging(builder.Configuration, "DiAvto.ManagerSite");
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -135,35 +141,81 @@ builder.Services.AddHttpClient("dongchedi", client =>
     client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("zh-CN,zh;q=0.9,en;q=0.6");
 });
 
-builder.Services.AddScoped<Che168ApiClient>();
-builder.Services.AddScoped<IMarketplaceClient>(sp => sp.GetRequiredService<Che168ApiClient>());
-builder.Services.AddScoped<AutolifeClient>();
-builder.Services.AddScoped<IMarketplaceClient>(sp => sp.GetRequiredService<AutolifeClient>());
-builder.Services.AddScoped<EncarClient>();
-builder.Services.AddScoped<IMarketplaceClient>(sp => sp.GetRequiredService<EncarClient>());
-builder.Services.AddScoped<DongchediClient>();
-builder.Services.AddScoped<IMarketplaceClient>(sp => sp.GetRequiredService<DongchediClient>());
-builder.Services.AddScoped<IMarketplaceClientFactory, MarketplaceClientFactory>();
+// Transient: каждый компонент/операция получает собственный экземпляр сервиса и DbContext,
+// чтобы параллельные запросы из Blazor-компонентов не конфликтовали на одном контексте.
+builder.Services.AddTransient<Che168ApiClient>();
+builder.Services.AddTransient<IMarketplaceClient>(sp => sp.GetRequiredService<Che168ApiClient>());
+builder.Services.AddTransient<AutolifeClient>();
+builder.Services.AddTransient<IMarketplaceClient>(sp => sp.GetRequiredService<AutolifeClient>());
+builder.Services.AddTransient<EncarClient>();
+builder.Services.AddTransient<IMarketplaceClient>(sp => sp.GetRequiredService<EncarClient>());
+builder.Services.AddTransient<DongchediClient>();
+builder.Services.AddTransient<IMarketplaceClient>(sp => sp.GetRequiredService<DongchediClient>());
+builder.Services.AddTransient<IMarketplaceClientFactory, MarketplaceClientFactory>();
 
-builder.Services.AddScoped<CatalogService>();
-builder.Services.AddScoped<CbrCurrencyClient>();
-builder.Services.AddScoped<CurrencyService>();
-builder.Services.AddScoped<SearchExecutionService>();
+builder.Services.AddTransient<CatalogService>();
+builder.Services.AddTransient<CbrCurrencyClient>();
+builder.Services.AddTransient<CurrencyService>();
+builder.Services.AddTransient<SearchExecutionService>();
 builder.Services.AddSingleton<SearchProgressStore>();
 builder.Services.AddSingleton<SearchJobQueue>();
 builder.Services.AddHostedService<SearchBackgroundService>();
-builder.Services.AddScoped<ListingService>();
+builder.Services.AddTransient<ListingService>();
 builder.Services.AddHostedService<CarParametersBackfillService>();
-builder.Services.AddScoped<CatalogTableService>();
-builder.Services.AddScoped<ClientCardService>();
-builder.Services.AddScoped<ServiceTariffService>();
-builder.Services.AddScoped<AppSettingsService>();
-builder.Services.AddScoped<AuditService>();
+builder.Services.AddTransient<CatalogTableService>();
+builder.Services.AddTransient<ClientCardService>();
+builder.Services.AddTransient<ServiceTariffService>();
+builder.Services.AddTransient<AppSettingsService>();
+builder.Services.AddTransient<AuditService>();
+builder.Services.AddTransient<AccessService>();
 
 builder.Services.AddHostedService<CurrencyRateUpdater>();
 builder.Services.AddHostedService<CatalogWarmupService>();
 
 var app = builder.Build();
+
+app.UseSerilogRequestLogging(options =>
+{
+    options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0} ms";
+    options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
+    {
+        diagnosticContext.Set("UserName", httpContext.User?.Identity?.Name ?? "anonymous");
+        var ip = httpContext.Connection.RemoteIpAddress;
+        if (ip is not null && ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
+        diagnosticContext.Set("ClientIp", ip?.ToString() ?? "-");
+        diagnosticContext.Set("UserAgent", httpContext.Request.Headers.UserAgent.ToString());
+        diagnosticContext.Set("Host", httpContext.Request.Host.Value);
+        diagnosticContext.Set("RequestId", httpContext.TraceIdentifier);
+    };
+    options.GetLevel = (httpContext, _, exception) =>
+    {
+        if (exception is not null)
+        {
+            return LogEventLevel.Error;
+        }
+
+        if (httpContext.Request.Path.StartsWithSegments("/healthz"))
+        {
+            return LogEventLevel.Debug;
+        }
+
+        if (httpContext.Response.StatusCode >= 500)
+        {
+            return LogEventLevel.Error;
+        }
+
+        if (httpContext.Response.StatusCode >= 400)
+        {
+            return LogEventLevel.Warning;
+        }
+
+        return LogEventLevel.Information;
+    };
+});
 
 if (app.Environment.IsDevelopment())
 {
@@ -202,8 +254,11 @@ app.MapAdditionalIdentityEndpoints();
 
 app.MapGet("/cars/{id:int}/photos.zip", async (
     int id,
+    HttpContext http,
     DiAvtoDbContext db,
-    IHttpClientFactory httpClientFactory,
+    CarPhotoDownloader photoDownloader,
+    AuditService audit,
+    ILoggerFactory loggerFactory,
     CancellationToken cancellationToken) =>
 {
     var listing = await db.CarListings
@@ -216,71 +271,88 @@ app.MapGet("/cars/{id:int}/photos.zip", async (
         return Results.NotFound();
     }
 
-    var urls = listing.Photos
-        .OrderBy(x => x.SortOrder)
-        .Select(x => x.Url)
-        .Where(x => !string.IsNullOrWhiteSpace(x))
-        .Distinct(StringComparer.Ordinal)
-        .ToList();
-
-    if (urls.Count == 0 && !string.IsNullOrWhiteSpace(listing.ImageUrl))
-    {
-        urls.Add(listing.ImageUrl);
-    }
+    var urls = CarPhotoDownloader.NormalizeUrls(
+        listing.Photos.OrderBy(x => x.SortOrder).Select(x => x.Url),
+        listing.ImageUrl);
 
     if (urls.Count == 0)
     {
         return Results.NotFound();
     }
 
-    using var archiveStream = new MemoryStream();
-    var added = 0;
+    await audit.LogAsync(
+        "photos.zip",
+        $"Скачивание фото автомобиля #{id} ({listing.BrandName} {listing.SeriesName}): {urls.Count} фото.",
+        cancellationToken);
 
-    using (var archive = new ZipArchive(archiveStream, ZipArchiveMode.Create, leaveOpen: true))
+    var logger = loggerFactory.CreateLogger("PhotoArchive");
+    http.Response.ContentType = "application/zip";
+    http.Response.Headers.ContentDisposition = new ContentDispositionHeaderValue("attachment")
     {
-        var client = httpClientFactory.CreateClient();
-
-        for (var index = 0; index < urls.Count; index++)
-        {
-            try
-            {
-                using var response = await client.GetAsync(
-                    urls[index],
-                    HttpCompletionOption.ResponseHeadersRead,
-                    cancellationToken);
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    continue;
-                }
-
-                var extension = Path.GetExtension(new Uri(urls[index]).AbsolutePath);
-                if (string.IsNullOrWhiteSpace(extension) || extension.Length > 6)
-                {
-                    extension = ".jpg";
-                }
-
-                var entry = archive.CreateEntry($"photo-{index + 1:00}{extension}", CompressionLevel.Fastest);
-                await using var entryStream = entry.Open();
-                await response.Content.CopyToAsync(entryStream, cancellationToken);
-                added++;
-            }
-            catch (Exception) when (!cancellationToken.IsCancellationRequested)
-            {
-                // Одно битое фото не должно ломать весь архив.
-            }
-        }
+        FileName = $"car-{id}-photos.zip",
+        FileNameStar = $"car-{id}-photos.zip"
+    }.ToString();
+    http.Response.Headers.CacheControl = "no-store";
+    http.Response.Headers.XContentTypeOptions = "nosniff";
+    http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+    // ZipArchive пишет заголовки синхронно; разрешаем синхронный ввод-вывод только для этого ответа.
+    if (http.Features.Get<IHttpBodyControlFeature>() is { } bodyControl)
+    {
+        bodyControl.AllowSynchronousIO = true;
     }
 
-    if (added == 0)
+    var added = await photoDownloader.WriteZipAsync(http.Response.Body, urls, cancellationToken);
+    logger.LogInformation(
+        "Архив фото автомобиля #{ListingId} сформирован: {Added} из {Total}.",
+        id,
+        added,
+        urls.Count);
+
+    return Results.Empty;
+}).RequireAuthorization();
+
+app.MapGet("/cars/{id:int}/photos/{index:int}", async (
+    int id,
+    int index,
+    DiAvtoDbContext db,
+    CarPhotoDownloader photoDownloader,
+    AuditService audit,
+    CancellationToken cancellationToken) =>
+{
+    var listing = await db.CarListings
+        .AsNoTracking()
+        .Include(x => x.Photos)
+        .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    if (listing is null)
     {
         return Results.NotFound();
     }
 
+    var urls = CarPhotoDownloader.NormalizeUrls(
+        listing.Photos.OrderBy(x => x.SortOrder).Select(x => x.Url),
+        listing.ImageUrl);
+
+    if (index < 0 || index >= urls.Count)
+    {
+        return Results.NotFound();
+    }
+
+    var photo = await photoDownloader.DownloadAsync(urls[index], cancellationToken);
+    if (photo is null)
+    {
+        return Results.NotFound();
+    }
+
+    await audit.LogAsync(
+        "photo.download",
+        $"Скачивание фото #{index + 1} автомобиля #{id} ({listing.BrandName} {listing.SeriesName}).",
+        cancellationToken);
+
     return Results.File(
-        archiveStream.ToArray(),
-        "application/zip",
-        $"car-{id}-photos.zip");
+        photo.Bytes,
+        photo.ContentType,
+        CarPhotoDownloader.BuildPhotoFileName($"car-{id}", index, photo.Extension));
 }).RequireAuthorization();
 
 app.MapGet("/admin/catalog-table/export.{format}", async (
@@ -291,12 +363,18 @@ app.MapGet("/admin/catalog-table/export.{format}", async (
     string? source,
     int? request,
     CatalogTableService catalogTable,
+    AuditService audit,
     CancellationToken cancellationToken) =>
 {
     var filter = new CatalogTableFilter(q, country, year, source, request);
     var entries = await catalogTable.GetAllAsync(filter, cancellationToken);
     var stamp = DateTime.UtcNow.ToString("yyyy-MM-dd");
     var suffix = request is null ? "" : $"-search-{request}";
+
+    await audit.LogAsync(
+        "catalogtable.export",
+        $"Экспорт сводной таблицы ({format}, записей: {entries.Count}, поиск: {q ?? "-"}, страна: {country ?? "-"}, год: {year?.ToString() ?? "-"}, источник: {source ?? "-"}, заявка: {request?.ToString() ?? "-"}).",
+        cancellationToken);
 
     if (string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase))
     {
@@ -325,6 +403,7 @@ app.MapGet("/healthz", async (DiAvtoDbContext db, CurrencyService currency, Canc
         status = "ok",
         utc = DateTimeOffset.UtcNow,
         database = await db.Database.CanConnectAsync(cancellationToken),
+        provider = db.Database.IsNpgsql() ? "postgres" : "sqlite",
         cnyRub = rate.Rate,
         rateSource = rate.Source,
         rateDate = rate.EffectiveDate

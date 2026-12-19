@@ -7,6 +7,7 @@ using Microsoft.Extensions.Primitives;
 using DiAvto.ManagerSite.Components.Account.Pages;
 using DiAvto.ManagerSite.Components.Account.Pages.Manage;
 using DiAvto.ManagerSite.Data;
+using DiAvto.ManagerSite.Features.Audit;
 
 namespace Microsoft.AspNetCore.Routing;
 
@@ -41,8 +42,10 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
         accountGroup.MapPost("/Logout", async (
             ClaimsPrincipal user,
             [FromServices] SignInManager<ApplicationUser> signInManager,
+            [FromServices] AuditService audit,
             [FromForm] string returnUrl) =>
         {
+            await audit.LogForUserAsync(user.Identity?.Name ?? "unknown", "auth.logout", "Выход из кабинета менеджера.");
             await signInManager.SignOutAsync();
             return TypedResults.LocalRedirect($"~/{returnUrl}");
         });

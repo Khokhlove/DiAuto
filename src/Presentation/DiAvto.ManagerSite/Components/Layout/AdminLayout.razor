@@ -27,7 +27,7 @@
                         <div class="admin-avatar">@(adminUser.User.Identity?.Name?.Substring(0, 1).ToUpperInvariant() ?? "A")</div>
                         <div class="admin-user-meta">
                             <strong>@(adminUser.User.FindFirst(ApplicationUserClaimsPrincipalFactory.DisplayNameClaim)?.Value ?? adminUser.User.Identity?.Name)</strong>
-                            <span>@(adminUser.User.IsInRole("Admin") ? "Администратор" : "Менеджер")</span>
+                            <span>@RoleCaption(adminUser.User)</span>
                         </div>
                     </Authorized>
                 </AuthorizeView>
@@ -53,3 +53,21 @@
     <a href="." class="reload">Обновить</a>
     <span class="dismiss">×</span>
 </div>
+
+@code {
+    private static string RoleCaption(System.Security.Claims.ClaimsPrincipal user)
+    {
+        if (user.IsInRole(AdminPageAccess.AdminRole))
+        {
+            return "Администратор";
+        }
+
+        var roles = user.FindAll(System.Security.Claims.ClaimTypes.Role)
+            .Select(x => x.Value)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(role => role == AdminPageAccess.ManagerRole ? "Менеджер" : role)
+            .ToList();
+
+        return roles.Count > 0 ? string.Join(", ", roles) : "Пользователь";
+    }
+}

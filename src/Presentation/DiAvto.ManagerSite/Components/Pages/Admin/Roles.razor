@@ -1,0 +1,373 @@
+@page "/admin/roles"
+@attribute [Authorize(Policy = "AdminPage.roles")]
+@rendermode InteractiveServer
+@inject AccessService Access
+@inject AuditService Audit
+
+<PageTitle>Роли и права — DiAvto · Кабинет менеджера</PageTitle>
+
+<PageHeader Eyebrow="Доступ" Title="Роли и права"
+            Description="Наборы прав на разделы кабинета. Назначьте роль пользователю на странице «Пользователи»; при необходимости можно добавить личные права.">
+    <Actions>
+        <a class="btn btn-outline-secondary btn-sm" href="/admin/users">← Пользователи</a>
+    </Actions>
+</PageHeader>
+
+@if (_message is not null)
+{
+    <div class="alert alert-success">@_message</div>
+}
+@if (_error is not null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+<div class="admin-two-col">
+    <section class="panel">
+        <div class="panel-head">
+            <div>
+                <span class="eyebrow">Наборы прав</span>
+                <h2>@_roles.Count ролей</h2>
+            </div>
+            <span class="badge-soft">@AdminPageAccess.Pages.Count разделов</span>
+        </div>
+
+        @if (_loading)
+        {
+            <div class="loading-block compact"><span class="spinner"></span><p>Загружаем роли…</p></div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Роль</th>
+                            <th>Описание</th>
+                            <th>Пользователей</th>
+                            <th>Разделов</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var role in _roles)
+                        {
+                            <tr>
+                                <td>
+                                    <strong>@RoleLabel(role.Name)</strong>
+                                    @if (role.IsSystem)
+                                    {
+                                        <small class="muted">системная роль</small>
+                                    }
+                                    else
+                                    {
+                                        <small class="muted">@role.Name</small>
+                                    }
+                                </td>
+                                <td class="muted wrap">@role.Description</td>
+                                <td>@RoleUserCount(role.Name)</td>
+                                <td>
+                                    @if (role.IsAdmin)
+                                    {
+                                        <span class="badge-soft">Все разделы</span>
+                                    }
+                                    else
+                                    {
+                                        <span>@role.PageKeys.Count из @AdminPageAccess.Pages.Count</span>
+                                    }
+                                </td>
+                                <td class="table-actions">
+                                    @if (!role.IsAdmin)
+                                    {
+                                        <button class="link-button" @onclick="() => ToggleEditor(role)" disabled="@_busy">
+                                            @(_editRoleId == role.Id ? "Скрыть" : "Изменить")
+                                        </button>
+                                    }
+                                    @if (!role.IsSystem)
+                                    {
+                                        <button class="link-button danger" @onclick="() => DeleteRoleAsync(role)" disabled="@_busy">
+                                            Удалить
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+
+                            @if (_editRoleId == role.Id && !role.IsAdmin)
+                            {
+                                <tr class="permissions-row">
+                                    <td colspan="5">
+                                        <div class="permissions-editor">
+                                            <div class="permissions-head">
+                                                <div>
+                                                    <strong>Права роли «@RoleLabel(role.Name)»</strong>
+                                                    <span>Отметьте разделы, которые будут доступны пользователям этой роли</span>
+                                                </div>
+                                                <button class="btn btn-sm btn-outline-secondary" @onclick="CloseEditor">Закрыть</button>
+                                            </div>
+
+                                            <div class="form-field role-description-field">
+                                                <label>Описание роли</label>
+                                                <input class="form-control" @bind="_editDescription" placeholder="Например: менеджер по продажам" />
+                                            </div>
+
+                                            <div class="permissions-grid">
+                                                @foreach (var definition in AdminPageAccess.Pages)
+                                                {
+                                                    <label class="checkbox-row permission-item">
+                                                        <input type="checkbox"
+                                                               checked="@_editPages.Contains(definition.Key)"
+                                                               disabled="@_busy"
+                                                               @onchange="e => ToggleEditPage(definition.Key, e.Value is true)" />
+                                                        <span class="permission-copy">
+                                                            <strong>@definition.Title</strong>
+                                                            <small>@definition.Description</small>
+                                                        </span>
+                                                    </label>
+                                                }
+                                            </div>
+
+                                            <div class="form-actions">
+                                                <button class="btn btn-primary" @onclick="() => SaveRoleAsync(role)" disabled="@_busy">
+                                                    @if (_busy)
+                                                    {
+                                                        <span class="spinner"></span>
+                                                    }
+                                                    Сохранить права
+                                                </button>
+                                                <span class="field-help">Изменения вступят в силу при следующей проверке сессии пользователя.</span>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="table-note">
+                «Администратор» всегда имеет полный доступ и не редактируется. «Менеджер» — системная роль,
+                её права можно менять, но удалить нельзя. Пользователи видят только те разделы, которые разрешены их ролями и личными правами.
+            </p>
+        }
+    </section>
+
+    <section class="panel">
+        <div class="panel-head">
+            <div><span class="eyebrow">Новая роль</span><h2>Создать набор прав</h2></div>
+        </div>
+
+        <div class="form-grid">
+            <div class="form-field span-2">
+                <label>Название роли</label>
+                <input class="form-control" @bind="_newName" placeholder="Например: Контент-менеджер" maxlength="64" />
+                <small class="field-help">Латиница или кириллица, без пробелов в начале и конце.</small>
+            </div>
+            <div class="form-field span-2">
+                <label>Описание</label>
+                <input class="form-control" @bind="_newDescription" placeholder="Кратко, что разрешает роль" maxlength="256" />
+            </div>
+            <div class="form-field span-2">
+                <label>Разделы</label>
+                <div class="permissions-grid role-assign-grid">
+                    @foreach (var definition in AdminPageAccess.Pages)
+                    {
+                        <label class="checkbox-row permission-item">
+                            <input type="checkbox"
+                                   checked="@_newPages.Contains(definition.Key)"
+                                   disabled="@_busy"
+                                   @onchange="e => ToggleNewPage(definition.Key, e.Value is true)" />
+                            <span class="permission-copy">
+                                <strong>@definition.Title</strong>
+                                <small>@definition.Description</small>
+                            </span>
+                        </label>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button class="btn btn-primary" @onclick="CreateRoleAsync" disabled="@_busy">
+                @if (_busy)
+                {
+                    <span class="spinner"></span>
+                }
+                Создать роль
+            </button>
+        </div>
+    </section>
+</div>
+
+@code {
+    private bool _loading = true;
+    private bool _busy;
+    private string? _message;
+    private string? _error;
+    private List<RoleInfo> _roles = [];
+    private Dictionary<string, int> _userCounts = new(StringComparer.OrdinalIgnoreCase);
+    private string? _editRoleId;
+    private string _editDescription = "";
+    private HashSet<string> _editPages = new(StringComparer.Ordinal);
+    private string _newName = "";
+    private string _newDescription = "";
+    private HashSet<string> _newPages = new(StringComparer.Ordinal);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        _roles = await Access.GetRolesAsync();
+        _userCounts = await Access.GetRoleUserCountsAsync();
+        if (_editRoleId is not null && _roles.All(x => x.Id != _editRoleId))
+        {
+            _editRoleId = null;
+        }
+    }
+
+    private int RoleUserCount(string roleName)
+    {
+        return _userCounts.TryGetValue(roleName, out var count) ? count : 0;
+    }
+
+    private void ToggleEditor(RoleInfo role)
+    {
+        _message = null;
+        _error = null;
+        if (_editRoleId == role.Id)
+        {
+            _editRoleId = null;
+            return;
+        }
+
+        _editRoleId = role.Id;
+        _editDescription = role.Description;
+        _editPages = new HashSet<string>(role.PageKeys, StringComparer.Ordinal);
+    }
+
+    private void CloseEditor()
+    {
+        _editRoleId = null;
+    }
+
+    private void ToggleEditPage(string pageKey, bool selected)
+    {
+        if (selected)
+        {
+            _editPages.Add(pageKey);
+        }
+        else
+        {
+            _editPages.Remove(pageKey);
+        }
+    }
+
+    private void ToggleNewPage(string pageKey, bool selected)
+    {
+        if (selected)
+        {
+            _newPages.Add(pageKey);
+        }
+        else
+        {
+            _newPages.Remove(pageKey);
+        }
+    }
+
+    private async Task SaveRoleAsync(RoleInfo role)
+    {
+        _busy = true;
+        _message = null;
+        _error = null;
+
+        try
+        {
+            var (ok, error) = await Access.UpdateRoleAsync(role.Id, _editDescription, _editPages);
+            if (!ok)
+            {
+                _error = error;
+                return;
+            }
+
+            _message = $"Права роли «{RoleLabel(role.Name)}» сохранены.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CreateRoleAsync()
+    {
+        _busy = true;
+        _message = null;
+        _error = null;
+
+        try
+        {
+            var (ok, error) = await Access.CreateRoleAsync(_newName, _newDescription, _newPages);
+            if (!ok)
+            {
+                _error = error;
+                return;
+            }
+
+            _message = $"Роль «{_newName.Trim()}» создана.";
+            _newName = "";
+            _newDescription = "";
+            _newPages = new HashSet<string>(StringComparer.Ordinal);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteRoleAsync(RoleInfo role)
+    {
+        _busy = true;
+        _message = null;
+        _error = null;
+
+        try
+        {
+            var (ok, error) = await Access.DeleteRoleAsync(role.Id);
+            if (!ok)
+            {
+                _error = error;
+                return;
+            }
+
+            _message = $"Роль «{RoleLabel(role.Name)}» удалена.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string RoleLabel(string role) => role switch
+    {
+        AdminPageAccess.AdminRole => "Администратор",
+        AdminPageAccess.ManagerRole => "Менеджер",
+        _ => role
+    };
+}

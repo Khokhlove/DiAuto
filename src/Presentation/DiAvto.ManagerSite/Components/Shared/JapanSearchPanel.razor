@@ -2,6 +2,7 @@
 @inject AutolifeClient Autolife
 @inject CurrencyService Currency
 @inject CatalogTableService CatalogTable
+@inject AuditService Audit
 
 <div class="search-panel japan-search-panel" id="japan-search">
     <div class="search-panel-head">
@@ -293,6 +294,9 @@
             _result = result;
             _page = result.Page;
             _pageCount = result.PageCount;
+            await Audit.LogAsync(
+                "japan.search",
+                $"Autolife: {brand.Name} / {_modelName}, страница {result.Page}, лотов: {result.Lots.Count}, цены: {(_result.IsGuest ? "гостевые" : "из прайса")}.");
 
             if (!string.IsNullOrWhiteSpace(_modelName) && result.Lots.Count > 0)
             {

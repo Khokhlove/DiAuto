@@ -10,6 +10,11 @@ public class AdminAuditLog
 
     public string? Details { get; set; }
 
+    /// <summary>IP-адрес запроса, если действие выполнялось в рамках HTTP-запроса.</summary>
+    public string? IpAddress { get; set; }
+
+    /// <summary>HTTP-путь запроса (например, /admin/cards или /cars/1/photos.zip).</summary>
+    public string? Path { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
-

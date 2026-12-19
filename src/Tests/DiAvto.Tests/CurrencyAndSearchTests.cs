@@ -89,6 +89,14 @@ public class CurrencyAndSearchTests
         Assert.False(AdminPageAccess.HasAnyPage(principal));
     }
 
+    [Fact]
+    public void AdminPages_IncludeRolesPageWithUniqueKeys()
+    {
+        Assert.Contains(AdminPageAccess.Pages, x => x.Key == "roles" && x.Title == "Роли и права");
+        Assert.Equal(AdminPageAccess.Pages.Count, AdminPageAccess.Pages.Select(x => x.Key).Distinct().Count());
+        Assert.All(AdminPageAccess.Pages, x => Assert.False(string.IsNullOrWhiteSpace(x.Description)));
+    }
+
     [Theory]
     [InlineData("汽油", "Бензин")]
     [InlineData("自动", "Автомат")]

@@ -153,11 +153,17 @@ else
                             @for (var i = 0; i < _photos.Count; i++)
                             {
                                 var index = i;
-                                <button type="button" class="photo-grid-item" data-gallery-open data-src="@_photos[index]"
-                                        aria-label="Открыть фото @(index + 1)">
-                                    <img src="@_photos[index]" alt="Фото @(index + 1)" loading="lazy" referrerpolicy="no-referrer"
-                                         onerror="this.onerror=null;this.src='/img/car-placeholder.svg';" />
-                                </button>
+                                <div class="photo-tile">
+                                    <button type="button" class="photo-grid-item" data-gallery-open data-src="@_photos[index]"
+                                            aria-label="Открыть фото @(index + 1)">
+                                        <img src="@_photos[index]" alt="Фото @(index + 1)" loading="lazy" referrerpolicy="no-referrer"
+                                             onerror="this.onerror=null;this.src='/img/car-placeholder.svg';" />
+                                    </button>
+                                    <a class="photo-tile-download" href="/cars/@Id/photos/@index" download
+                                       title="Скачать фото @(index + 1)" aria-label="Скачать фото @(index + 1)">
+                                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v10m0 0 4-4m-4 4-4-4M5 19h14" /></svg>
+                                    </a>
+                                </div>
                             }
                         </div>
                     </section>
@@ -201,12 +207,13 @@ else
         </div>
     </div>
 
-    <div class="lightbox" id="carLightbox" hidden>
+    <div class="lightbox" id="carLightbox" data-car-id="@Id" hidden>
         <button type="button" class="lightbox-close" data-lightbox-close aria-label="Закрыть">×</button>
         <button type="button" class="lightbox-nav lightbox-prev" data-lightbox-prev aria-label="Назад">‹</button>
         <img id="lightboxImage" src="" alt="Фотография автомобиля" referrerpolicy="no-referrer" />
         <button type="button" class="lightbox-nav lightbox-next" data-lightbox-next aria-label="Вперёд">›</button>
         <span class="lightbox-counter" id="lightboxCounter"></span>
+        <a class="lightbox-download" id="lightboxDownload" href="/cars/@Id/photos.zip" download>Скачать фото</a>
     </div>
 }
 

@@ -5737,3 +5737,238 @@ body.col-resizing {
         flex-direction: column;
     }
 }
+
+/* ---------- Права, роли и журнал ---------- */
+
+.permissions-section {
+    padding: 14px 0;
+    border-top: 1px dashed var(--line);
+}
+
+.permissions-section:first-of-type {
+    border-top: 0;
+    padding-top: 0;
+}
+
+.permissions-section-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+}
+
+.permissions-section-title small {
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--muted);
+}
+
+.permission-item {
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+}
+
+.permission-item input[type="checkbox"] {
+    margin-top: 2px;
+    flex: 0 0 auto;
+}
+
+.permission-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.permission-copy strong {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.permission-copy small {
+    font-size: 10.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--muted);
+}
+
+.permission-via-role {
+    background: #f6f8fb;
+}
+
+.permission-via-role .permission-copy strong {
+    color: var(--ink-soft);
+}
+
+.role-assign-grid {
+    margin-top: 4px;
+}
+
+.role-description-field {
+    margin-bottom: 12px;
+}
+
+.permission-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.permission-password-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    flex: 1 1 280px;
+}
+
+.permission-password-row .form-control {
+    flex: 1 1 200px;
+    min-width: 180px;
+}
+
+.permission-action-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.permissions-editor .form-actions {
+    padding-top: 12px;
+}
+
+.row-muted td {
+    background: #fafafa;
+}
+
+.audit-filters {
+    display: grid;
+    grid-template-columns: minmax(150px, .8fr) minmax(150px, .8fr) minmax(200px, 1.3fr) auto;
+    gap: 10px;
+    align-items: end;
+    margin-bottom: 16px;
+}
+
+.audit-filters .form-field {
+    margin: 0;
+}
+
+.audit-filter-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.audit-table td {
+    vertical-align: top;
+}
+
+.audit-time {
+    white-space: nowrap;
+}
+
+.audit-origin {
+    min-width: 110px;
+}
+
+.audit-origin small {
+    display: block;
+    margin-top: 3px;
+    font-size: 10px;
+    word-break: break-all;
+}
+
+.photo-tile {
+    position: relative;
+    min-width: 0;
+}
+
+.photo-tile .photo-grid-item {
+    display: block;
+    width: 100%;
+}
+
+.photo-tile-download {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: rgba(15, 21, 29, .78);
+    color: #fff;
+    font-size: 16px;
+    line-height: 1;
+    text-decoration: none;
+    backdrop-filter: blur(4px);
+}
+
+.photo-tile-download:hover {
+    background: var(--brand);
+    color: #fff;
+}
+
+.lightbox-download {
+    position: absolute;
+    bottom: 20px;
+    right: 24px;
+    padding: 9px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, .24);
+    background: rgba(255, 255, 255, .1);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.lightbox-download:hover {
+    background: rgba(255, 255, 255, .2);
+    color: #fff;
+}
+
+@media (max-width: 980px) {
+    .audit-filters {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .audit-filter-query {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 620px) {
+    .audit-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .audit-filter-actions .btn {
+        flex: 1 1 auto;
+    }
+
+    .permission-actions {
+        align-items: stretch;
+    }
+
+    .permission-action-buttons .btn,
+    .permission-password-row .btn {
+        flex: 1 1 auto;
+    }
+}

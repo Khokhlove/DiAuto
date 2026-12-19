@@ -2,6 +2,7 @@ using DiAvto.Domain;
 using DiAvto.Infrastructure.Auth;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace DiAvto.Infrastructure.Persistence;
 
@@ -198,9 +199,13 @@ public class DiAvtoDbContext(DbContextOptions<DiAvtoDbContext> options)
         builder.Entity<AdminAuditLog>(entity =>
         {
             entity.HasIndex(x => x.CreatedAt);
+            entity.HasIndex(x => new { x.UserName, x.CreatedAt });
+            entity.HasIndex(x => new { x.Action, x.CreatedAt });
             entity.Property(x => x.UserName).HasMaxLength(256);
             entity.Property(x => x.Action).HasMaxLength(160);
             entity.Property(x => x.Details).HasMaxLength(4000);
+            entity.Property(x => x.IpAddress).HasMaxLength(64);
+            entity.Property(x => x.Path).HasMaxLength(500);
         });
 
         builder.Entity<ServiceTariff>(entity =>
@@ -338,5 +343,36 @@ public class DiAvtoDbContext(DbContextOptions<DiAvtoDbContext> options)
             entity.Property(x => x.IconName).HasMaxLength(80);
             entity.Property(x => x.Url).HasMaxLength(1000);
         });
+
+        // Все даты в приложении хранятся в UTC. Npgsql требует DateTimeKind.Utc для timestamp with time zone,
+        // поэтому нормализуем значения на границе с БД (это же работает и для SQLite).
+        foreach (var entityType in builder.Model.GetEntityTypes())
+        {
+            foreach (var property in entityType.GetProperties())
+            {
+                if (property.ClrType == typeof(DateTime))
+                {
+                    property.SetValueConverter(new ValueConverter<DateTime, DateTime>(
+                        value => NormalizeToUtc(value),
+                        value => DateTime.SpecifyKind(value, DateTimeKind.Utc)));
+                }
+                else if (property.ClrType == typeof(DateTime?))
+                {
+                    property.SetValueConverter(new ValueConverter<DateTime?, DateTime?>(
+                        value => value.HasValue ? NormalizeToUtc(value.Value) : value,
+                        value => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : value));
+                }
+            }
+        }
+    }
+
+    private static DateTime NormalizeToUtc(DateTime value)
+    {
+        return value.Kind switch
+        {
+            DateTimeKind.Utc => value,
+            DateTimeKind.Local => value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+        };
     }
 }
