@@ -14,6 +14,7 @@ public static class DatabaseInitializer
     public static async Task InitializeAsync(
         IServiceProvider services,
         bool seedPublicContent = true,
+        bool seedCatalogEntries = false,
         CancellationToken cancellationToken = default)
     {
         await using var scope = services.CreateAsyncScope();
@@ -24,6 +25,11 @@ public static class DatabaseInitializer
         if (seedPublicContent)
         {
             await PublicContentSeeder.SeedAsync(db, cancellationToken);
+        }
+
+        if (seedCatalogEntries)
+        {
+            await CatalogEntrySeeder.SeedAsync(db, cancellationToken);
         }
     }
 }

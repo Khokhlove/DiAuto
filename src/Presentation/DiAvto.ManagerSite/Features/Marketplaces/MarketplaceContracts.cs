@@ -41,6 +41,9 @@ public sealed class MarketplaceSearchQuery
     public decimal? DisplacementFromL { get; set; }
     public decimal? DisplacementToL { get; set; }
 
+    public int? PowerHpFrom { get; set; }
+    public int? PowerHpTo { get; set; }
+
     /// <summary>1 — механика, 2 — автомат.</summary>
     public int? Gearbox { get; set; }
 
@@ -81,6 +84,8 @@ public sealed class MarketplaceSearchQuery
             MileageMaxKm = MileageMaxKm,
             DisplacementFromL = DisplacementFromL,
             DisplacementToL = DisplacementToL,
+            PowerHpFrom = PowerHpFrom,
+            PowerHpTo = PowerHpTo,
             Gearbox = Gearbox,
             FuelType = FuelType,
             Powertrain = Powertrain,
@@ -115,6 +120,7 @@ public sealed class MarketplaceSearchItem
     public string? EmissionStandard { get; set; }
     public string? PublicUrl { get; set; }
     public bool IsNewEnergy { get; set; }
+    public int? PowerHp { get; set; }
 }
 
 public sealed class MarketplaceSearchPage
@@ -145,6 +151,8 @@ public sealed class MarketplaceCarDetails
     public string? Color { get; set; }
     public int? TransferCount { get; set; }
     public string? BodyType { get; set; }
+    public string? BodyStyle { get; set; }
+    public string? DriveType { get; set; }
     public string? ImageUrl { get; set; }
     public int PhotoCount { get; set; }
     public string? DealerId { get; set; }
@@ -152,6 +160,7 @@ public sealed class MarketplaceCarDetails
     public string? PublicUrl { get; set; }
     public string? Description { get; set; }
     public bool IsNewEnergy { get; set; }
+    public int? PowerHp { get; set; }
     public string? PublishedAtText { get; set; }
     public List<string> Photos { get; set; } = [];
     public string? RawJson { get; set; }

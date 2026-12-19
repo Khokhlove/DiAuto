@@ -14,6 +14,9 @@ public sealed class SearchCriteria
     public int BrandId { get; set; }
     public int? SeriesId { get; set; }
 
+    /// <summary>Несколько ID моделей, если в справочнике есть дубликаты одного названия.</summary>
+    public List<int> SeriesIds { get; set; } = [];
+
     public int? YearFrom { get; set; }
     public int? YearTo { get; set; }
 
@@ -29,6 +32,9 @@ public sealed class SearchCriteria
 
     public decimal? DisplacementFromL { get; set; }
     public decimal? DisplacementToL { get; set; }
+
+    public int? PowerHpFrom { get; set; }
+    public int? PowerHpTo { get; set; }
 
     /// <summary>1 — механика, 2 — автомат.</summary>
     public int? Gearbox { get; set; }

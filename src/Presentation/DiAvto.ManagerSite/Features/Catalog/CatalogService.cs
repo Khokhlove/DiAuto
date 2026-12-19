@@ -31,6 +31,19 @@ public sealed class CatalogService
     {
         await EnsureCatalogAsync(cancellationToken);
 
+        if (sourceSiteId is not null &&
+            !await _db.Brands.AnyAsync(x => x.SourceSiteId == sourceSiteId, cancellationToken))
+        {
+            try
+            {
+                await SyncBrandsAsync(sourceSiteId.Value, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Не удалось загрузить марки источника {SourceSiteId}.", sourceSiteId);
+            }
+        }
+
         var query = _db.Brands
             .AsNoTracking()
             .Include(x => x.SourceSite)
@@ -174,6 +187,26 @@ public sealed class CatalogService
         {
             BrandsSyncLock.Release();
         }
+    }
+
+    /// <summary>Фоновая подготовка марок источника (например, японского аукциона).</summary>
+    public async Task EnsureSourceBrandsAsync(string sourceKey, CancellationToken cancellationToken = default)
+    {
+        var source = await _db.SourceSites
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Key == sourceKey, cancellationToken);
+
+        if (source is null || !source.IsEnabled)
+        {
+            return;
+        }
+
+        if (await _db.Brands.AnyAsync(x => x.SourceSiteId == source.Id, cancellationToken))
+        {
+            return;
+        }
+
+        await SyncBrandsAsync(source.Id, cancellationToken);
     }
 
     public async Task<int> SyncSeriesAsync(int brandId, CancellationToken cancellationToken = default)

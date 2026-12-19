@@ -1,6 +1,7 @@
 @page "/admin/searches/{Id:int}"
 @attribute [Authorize(Policy = "AdminPage.searches")]
 @rendermode InteractiveServer
+@using DiAvto.ManagerSite.Features.Listings
 @inject SearchExecutionService SearchExecutionService
 
 <PageTitle>Поиск #@Id — DiAvto · Кабинет менеджера</PageTitle>
@@ -24,6 +25,8 @@ else
                 Description="@($"ID запроса: {_request.PublicId} · создан {DisplayFormat.Date(_request.CreatedAt)}")">
         <Actions>
             <a class="btn btn-outline-secondary btn-sm" href="/admin/searches">← Назад</a>
+            <a class="btn btn-outline-secondary btn-sm" href="/admin/catalog-table?request=@_request.Id">Сводная таблица</a>
+            <a class="btn btn-outline-secondary btn-sm" href="/admin/catalog-table/export.xlsx?request=@_request.Id">XLSX поиска</a>
             <a class="btn btn-primary btn-sm" href="/search/@_request.PublicId" target="_blank">Результаты поиска ↗</a>
         </Actions>
     </PageHeader>
@@ -48,9 +51,17 @@ else
             <div><span class="eyebrow">Параметры</span><h2>Фильтры запроса</h2></div>
         </div>
         <div class="criteria-grid">
-            <div><span>Марка</span><strong>@_request.BrandName</strong></div>
+            <div><span>Марка</span><strong>@BrandLabel(_request.BrandName)</strong></div>
             <div><span>Модель</span><strong>@(_request.SeriesName is null ? "Все модели" : CarSpecTranslator.TranslateSeries(_request.SeriesName))</strong></div>
             <div><span>Годы</span><strong>@CriteriaYears</strong></div>
+            @if (_criteria?.DisplacementFromL is not null || _criteria?.DisplacementToL is not null)
+            {
+                <div><span>Объём</span><strong>@RangeText(_criteria?.DisplacementFromL, _criteria?.DisplacementToL, " л")</strong></div>
+            }
+            @if (_criteria?.PowerHpFrom is not null || _criteria?.PowerHpTo is not null)
+            {
+                <div><span>Мощность</span><strong>@RangeText(_criteria?.PowerHpFrom, _criteria?.PowerHpTo, " л.с.")</strong></div>
+            }
             <div><span>Цена</span><strong>@DisplayFormat.PriceRange(_request.PriceFromCny, _request.PriceToCny)</strong></div>
             <div><span>Пробег</span><strong>@(_request.MileageMaxKm is null ? "Без ограничения" : $"до {DisplayFormat.Mileage(_request.MileageMaxKm)}")</strong></div>
             <div><span>Создан</span><strong>@DisplayFormat.Date(_request.CreatedAt)</strong></div>
@@ -111,21 +122,27 @@ else
             <div><span class="eyebrow">Технические данные</span><h2>Снимок запроса</h2></div>
         </div>
         <div class="table-wrap">
-            <table class="data-table">
+            <table class="data-table table-cards">
                 <thead>
                     <tr><th>Тир</th><th>#</th><th>ID источника</th><th>Название</th><th>Цена, юани</th><th>Цена, рубли</th><th>Ссылка</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var item in _request.Items.OrderBy(x => x.Tier).ThenBy(x => x.Rank))
                     {
+                        var sourceUrl = ListingUrlBuilder.Build(item.CarListing);
                         <tr>
-                            <td>@DisplayFormat.TierRu(item.Tier)</td>
-                            <td>@item.Rank</td>
-                            <td class="mono">@item.CarListing.ExternalId</td>
-                            <td>@CarSpecTranslator.BuildTitle(item.CarListing.BrandName, item.CarListing.SeriesName, item.CarListing.Year, item.CarListing.Displacement, item.CarListing.Gearbox, item.CarListing.Title)</td>
-                            <td>@DisplayFormat.Cny(item.PriceCny)</td>
-                            <td>@DisplayFormat.Rub(item.PriceRub)</td>
-                            <td><a href="@item.CarListing.PublicUrl" target="_blank">Открыть ↗</a></td>
+                            <td data-label="Тир">@DisplayFormat.TierRu(item.Tier)</td>
+                            <td data-label="#">@item.Rank</td>
+                            <td class="mono" data-label="ID источника">@item.CarListing.ExternalId</td>
+                            <td data-label="Название">@CarSpecTranslator.BuildTitle(item.CarListing.BrandName, item.CarListing.SeriesName, item.CarListing.Year, item.CarListing.Displacement, item.CarListing.Gearbox, item.CarListing.Title)</td>
+                            <td data-label="Цена, юани">@DisplayFormat.Cny(item.PriceCny)</td>
+                            <td data-label="Цена, рубли">@DisplayFormat.Rub(item.PriceRub)</td>
+                            <td data-label="Ссылка">
+                                <div class="table-actions">
+                                    <a href="@sourceUrl" target="_blank">Открыть ↗</a>
+                                    <a href="/cars/@item.CarListing.Id/photos.zip">Фото ZIP</a>
+                                </div>
+                            </td>
                         </tr>
                     }
                 </tbody>
@@ -154,12 +171,31 @@ else
             ? "Любые"
             : $"{_request?.YearFrom?.ToString() ?? "…"}–{_request?.YearTo?.ToString() ?? "…"}";
 
+    private static string BrandLabel(string? value) => CarSpecTranslator.TranslateBrand(value) is { Length: > 0 } brand
+        ? brand
+        : "Бренд";
+
+    private static string RangeText(decimal? from, decimal? to, string unit)
+    {
+        var format = "0.#";
+        var left = from?.ToString(format, System.Globalization.CultureInfo.GetCultureInfo("ru-RU"));
+        var right = to?.ToString(format, System.Globalization.CultureInfo.GetCultureInfo("ru-RU"));
+
+        return (left, right) switch
+        {
+            (null, null) => "Любая",
+            (not null, null) => $"от {left}{unit}",
+            (null, not null) => $"до {right}{unit}",
+            _ => $"{left}–{right}{unit}"
+        };
+    }
+
     private string PageTitleText =>
         _request is null
             ? string.Empty
             : string.IsNullOrWhiteSpace(_request.SeriesName)
-                ? _request.BrandName
-                : $"{_request.BrandName} · {CarSpecTranslator.TranslateSeries(_request.SeriesName)}";
+                ? BrandLabel(_request.BrandName)
+                : $"{BrandLabel(_request.BrandName)} · {CarSpecTranslator.TranslateSeries(_request.SeriesName)}";
 
     protected override async Task OnParametersSetAsync()
     {
@@ -169,4 +205,3 @@ else
         _loading = false;
     }
 }
-

@@ -6,8 +6,8 @@
 
 | Компонент | Домен | Порт Kestrel | Каталог | Служба | Исполняемый файл |
 |---|---|---|---|---|---|
-| Основной сайт | `di-auto.ru`, `www.di-auto.ru` | `8080` | `/opt/diavto/main` | `diavto-main` | `DiAvto.MainSite` |
-| Сайт менеджеров | `admin.di-auto.ru` | `8081` | `/opt/diavto/manager` | `diavto-manager` | `DiAvto.ManagerSite` |
+| Основной сайт | `diautogo.ru`, `www.diautogo.ru` | `8080` | `/opt/diavto/main` | `diavto-main` | `DiAvto.MainSite` |
+| Сайт менеджеров | `admin.diautogo.ru` | `8081` | `/opt/diavto/manager` | `diavto-manager` | `DiAvto.ManagerSite` |
 | SQLite | — | — | `/opt/diavto/Data/diavto.db` | — | — |
 
 Nginx принимает HTTP/HTTPS на `80/443` и проксирует каждый домен на свой порт. Оба приложения работают под пользователем `diavto`.
@@ -18,7 +18,7 @@ Nginx принимает HTTP/HTTPS на `80/443` и проксирует каж
 - Nginx.
 - `sqlite3` для резервного копирования.
 - `certbot` для HTTPS.
-- DNS-записи `A` для `di-auto.ru`, `www.di-auto.ru` и `admin.di-auto.ru` на IP сервера.
+- DNS-записи `A` для `diautogo.ru`, `www.diautogo.ru` и `admin.diautogo.ru` на IP сервера.
 - .NET на сервере не нужен: публикация выполняется self-contained.
 
 ## 1. Локальная проверка
@@ -136,8 +136,8 @@ journalctl -u diavto-manager -f
 ## 4. Nginx и HTTPS
 
 ```bash
-cp deploy/nginx/di-auto.conf /etc/nginx/sites-available/di-auto.conf
-ln -s /etc/nginx/sites-available/di-auto.conf /etc/nginx/sites-enabled/di-auto.conf
+cp deploy/nginx/diautogo.conf /etc/nginx/sites-available/diautogo.conf
+ln -s /etc/nginx/sites-available/diautogo.conf /etc/nginx/sites-enabled/diautogo.conf
 nginx -t
 systemctl reload nginx
 ```
@@ -145,16 +145,16 @@ systemctl reload nginx
 Сертификаты:
 
 ```bash
-certbot --nginx -d di-auto.ru -d www.di-auto.ru
-certbot --nginx -d admin.di-auto.ru
+certbot --nginx -d diautogo.ru -d www.diautogo.ru
+certbot --nginx -d admin.diautogo.ru
 ```
 
 Для Blazor Server обязательно проксирование WebSocket (`Upgrade` и `Connection`) — оно уже включено в шаблоне.
 
 Проверка доменов:
 
-- `https://di-auto.ru` — основной сайт;
-- `https://admin.di-auto.ru` — вход на сайт менеджеров.
+- `https://diautogo.ru` — основной сайт;
+- `https://admin.diautogo.ru` — вход на сайт менеджеров.
 
 ## 5. Первый деплой поверх старого приложения
 
@@ -285,4 +285,5 @@ systemctl start diavto-main
 - che168 — неофициальный мобильный API, возможны ограничения и изменение формата.
 - Фотографии витрины лежат в `wwwroot` основного сайта (~172 МБ). При необходимости их можно вынести на Nginx/CDN.
 - SQLite подходит для текущей нагрузки; при росте числа одновременных записей стоит перейти на PostgreSQL.
-- Сайт менеджеров использует домен `admin.di-auto.ru`. Если он меняется, обновите `AllowedHosts` в `appsettings.Production.json`, конфигурацию Nginx и сертификат.
+- Сайт менеджеров использует домен `admin.diautogo.ru`. Если он меняется, обновите `AllowedHosts` в `appsettings.Production.json`, конфигурацию Nginx и сертификат.
+

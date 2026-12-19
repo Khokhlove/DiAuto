@@ -124,6 +124,9 @@ namespace DiAvto.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("BodyStyle")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("BodyType")
                         .HasColumnType("TEXT");
 
@@ -156,6 +159,9 @@ namespace DiAvto.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Displacement")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DriveType")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("EmissionStandard")
@@ -193,6 +199,9 @@ namespace DiAvto.Infrastructure.Persistence.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("PhotoCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("PowerHp")
                         .HasColumnType("INTEGER");
 
                     b.Property<decimal>("PriceCny")
@@ -314,6 +323,115 @@ namespace DiAvto.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("CarSeries");
+                });
+
+            modelBuilder.Entity("DiAvto.Domain.CatalogEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Age")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("BodyType")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Brand")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CountryBrand")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CountryImport")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Drive")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Engine")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Gearbox")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GroupKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("LastSearchRequestId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Mileage")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ModelUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OldPrice")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Power")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("PriceFrom")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupKey")
+                        .IsUnique();
+
+                    b.HasIndex("LastSearchRequestId");
+
+                    b.HasIndex("CountryImport", "Brand", "Year");
+
+                    b.ToTable("CatalogEntries");
                 });
 
             modelBuilder.Entity("DiAvto.Domain.ClientCard", b =>
@@ -1325,6 +1443,16 @@ namespace DiAvto.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Brand");
+                });
+
+            modelBuilder.Entity("DiAvto.Domain.CatalogEntry", b =>
+                {
+                    b.HasOne("DiAvto.Domain.SearchRequest", "LastSearchRequest")
+                        .WithMany()
+                        .HasForeignKey("LastSearchRequestId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("LastSearchRequest");
                 });
 
             modelBuilder.Entity("DiAvto.Domain.ClientCard", b =>

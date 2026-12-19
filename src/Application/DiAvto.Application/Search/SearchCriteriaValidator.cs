@@ -36,6 +36,17 @@ public static class SearchCriteriaValidator
             throw new ArgumentException("Объём «от» не может быть больше объёма «до».");
         }
 
+        if (criteria.PowerHpFrom is < 0 || criteria.PowerHpTo is < 0)
+        {
+            throw new ArgumentException("Мощность не может быть отрицательной.");
+        }
+
+        if (criteria.PowerHpFrom is not null && criteria.PowerHpTo is not null
+            && criteria.PowerHpFrom > criteria.PowerHpTo)
+        {
+            throw new ArgumentException("Мощность «от» не может быть больше мощности «до».");
+        }
+
         if (criteria.DeliveryFromVladivostokTariffId is < 0)
         {
             throw new ArgumentException("Идентификатор тарифа не может быть отрицательным.");

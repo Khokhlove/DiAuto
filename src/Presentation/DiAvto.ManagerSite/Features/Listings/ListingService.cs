@@ -23,11 +23,19 @@ public sealed class ListingService
 
     public async Task<CarListing?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
-        return await _db.CarListings
+        var listing = await _db.CarListings
             .AsNoTracking()
             .Include(x => x.SourceSite)
             .Include(x => x.Photos)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (listing is not null)
+        {
+            var localization = await ListingLocalization.LoadAsync(_db, cancellationToken);
+            ListingLocalization.Apply(listing, localization);
+        }
+
+        return listing;
     }
 
     public async Task<(List<CarListing> Items, int Total)> GetPagedAsync(
@@ -64,6 +72,12 @@ public sealed class ListingService
             .Take(Math.Clamp(pageSize, 1, 100))
             .ToListAsync(cancellationToken);
 
+        var localization = await ListingLocalization.LoadAsync(_db, cancellationToken);
+        foreach (var item in items)
+        {
+            ListingLocalization.Apply(item, localization);
+        }
+
         return (items, total);
     }
 
@@ -74,13 +88,21 @@ public sealed class ListingService
 
     public async Task<List<CarListing>> GetRecentAsync(int take = 6, CancellationToken cancellationToken = default)
     {
-        return await _db.CarListings
+        var items = await _db.CarListings
             .AsNoTracking()
             .Include(x => x.SourceSite)
             .Include(x => x.Photos)
             .OrderByDescending(x => x.LastFetchedAt)
             .Take(Math.Clamp(take, 1, 50))
             .ToListAsync(cancellationToken);
+
+        var localization = await ListingLocalization.LoadAsync(_db, cancellationToken);
+        foreach (var item in items)
+        {
+            ListingLocalization.Apply(item, localization);
+        }
+
+        return items;
     }
 
     public async Task<CarListing> RefreshAsync(int id, CancellationToken cancellationToken = default)
@@ -95,6 +117,9 @@ public sealed class ListingService
         var details = await client.GetCarDetailsAsync(listing.ExternalId, cancellationToken);
 
         ListingMapper.ApplyDetails(listing, details, DateTime.UtcNow);
+
+        var localization = await ListingLocalization.LoadAsync(_db, cancellationToken);
+        ListingLocalization.Apply(listing, localization);
 
         await _db.SaveChangesAsync(cancellationToken);
         _logger.LogInformation("Автомобиль {ListingId} обновлён из источника.", id);

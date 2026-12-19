@@ -1,8 +1,10 @@
 @page "/cars/{Id:int}"
 @attribute [Authorize]
 @using DiAvto.ManagerSite.Features.Listings
+@using DiAvto.ManagerSite.Features.Formatting
 @inject ListingService ListingService
 @inject CurrencyService CurrencyService
+@inject ServiceTariffService TariffService
 @inject MyMemoryTranslationService Translation
 
 @if (_listing is null)
@@ -65,9 +67,8 @@ else
             </div>
 
             <div class="car-detail-price">
-                <span class="price-cny">@DisplayFormat.Cny(_listing.PriceCny)</span>
-                <strong class="price-rub">@DisplayFormat.Rub(_priceRub)</strong>
-                <span class="price-note">ориентир по курсу ЦБ @( _markup > 0 ? $" (+{DisplayFormat.Percent(_markup)})" : "" )</span>
+                <strong class="price-rub">@DisplayFormat.Rub(_totalRub)</strong>
+                <span class="price-note">итого с расходами: доставка, таможня, комиссии · ориентир по курсу ЦБ@( _markup > 0 ? $" (+{DisplayFormat.Percent(_markup)})" : "" )</span>
                 <a class="btn btn-primary btn-block" href="@_sourceUrl" target="_blank" rel="noopener noreferrer">
                     Открыть оригинал ↗
                 </a>
@@ -87,27 +88,13 @@ else
                     <button type="button" class="gallery-main" data-gallery-open data-src="@_mainPhoto" aria-label="Открыть фото">
                         <img id="mainCarImage" src="@_mainPhoto" alt="@DisplayTitle" referrerpolicy="no-referrer"
                              onerror="this.onerror=null;this.src='/img/car-placeholder.svg';" />
-                        @if (_photos.Count > 1)
-                        {
-                            <span class="gallery-hint">Нажмите, чтобы увеличить · @_photos.Count фото</span>
-                        }
                     </button>
-
-                    @if (_photos.Count > 1)
-                    {
-                        <div class="gallery-thumbs">
-                            @for (var i = 0; i < _photos.Count; i++)
-                            {
-                                var index = i;
-                                <button type="button" class="gallery-thumb @(index == 0 ? "active" : "")"
-                                        data-gallery-thumb data-index="@index" data-src="@_photos[index]"
-                                        aria-label="Фото @(index + 1)">
-                                    <img src="@_photos[index]" alt="Фото @(index + 1)" loading="lazy" referrerpolicy="no-referrer"
-                                         onerror="this.onerror=null;this.src='/img/car-placeholder.svg';" />
-                                </button>
-                            }
-                        </div>
-                    }
+                    <div class="gallery-actions">
+                        <span>@_photos.Count фото</span>
+                        <a class="btn btn-sm btn-outline-secondary" href="/cars/@Id/photos.zip">
+                            Скачать все фото
+                        </a>
+                    </div>
                 </div>
 
                 <section class="detail-section">
@@ -138,7 +125,13 @@ else
                         }
                         else
                         {
-                            <p class="detail-description" lang="zh-CN">@_listing.Description</p>
+                            <div class="alert alert-warning" role="alert">
+                                Перевод пока не получен. Откройте оригинал или переведите текст в Яндексе.
+                            </div>
+                            <details class="translation-original">
+                                <summary>Показать оригинал на китайском</summary>
+                                <p lang="zh-CN">@_listing.Description</p>
+                            </details>
                         }
 
                         <div class="detail-actions">
@@ -201,7 +194,7 @@ else
                 <div class="aside-card aside-price-card">
                     <span>Цена в Китае</span>
                     <strong>@DisplayFormat.Cny(_listing.PriceCny)</strong>
-                    <span>@DisplayFormat.Rub(_priceRub)</span>
+                    <span>@DisplayFormat.Rub(_carPriceRub)</span>
                     <small>Курс: 1 юань = @DisplayFormat.RubRate(_rate)</small>
                 </div>
             </aside>
@@ -224,7 +217,8 @@ else
     private CarListing? _listing;
     private List<string> _photos = [];
     private string _mainPhoto = "/img/car-placeholder.svg";
-    private decimal _priceRub;
+    private decimal _carPriceRub;
+    private decimal _totalRub;
     private decimal _rate;
     private decimal _markup;
     private string _sourceUrl = "/";
@@ -275,14 +269,56 @@ else
         }
 
         _mainPhoto = _photos[0];
-        _sourceUrl = string.IsNullOrWhiteSpace(_listing.PublicUrl)
-            ? _listing.SourceSite.BaseUrl
-            : _listing.PublicUrl;
+        _sourceUrl = ListingUrlBuilder.Build(_listing)
+            ?? _listing.SourceSite.BaseUrl;
 
-        var quote = await CurrencyService.GetCurrentAsync();
-        _rate = quote.Rate;
+        var rates = await CurrencyService.GetRatesAsync(["CNY", "EUR", "JPY", "KRW"]);
         _markup = await CurrencyService.GetMarkupPercentAsync();
-        _priceRub = CurrencyService.CalculateRub(_listing.PriceCny, _rate, _markup);
+        var effectiveCnyRate = PricingCalculator.EffectiveRate(rates["CNY"].Rate, _markup);
+        _rate = effectiveCnyRate;
+
+        var activeTariffs = await TariffService.GetActiveAsync();
+        var deliveryTariff = ServiceTariffPicker.PickBestMatch(
+            activeTariffs.Where(x => x.Kind == ServiceTariffKind.DeliveryToVladivostok),
+            _listing.CityName);
+        var brokerTariff = ServiceTariffPicker.PickDefault(
+            activeTariffs.Where(x => x.Kind == ServiceTariffKind.Broker));
+
+        var (isDiesel, isElectric) = CarSpecsParser.DetectFuel(_listing.FuelType, _listing.IsNewEnergy);
+        var powerHp = _listing.PowerHp is > 0
+            ? _listing.PowerHp.Value
+            : CarSpecsParser.EstimatePowerHp(
+                _listing.Title,
+                _listing.Displacement,
+                _listing.FuelType,
+                _listing.Year) ?? 150;
+
+        var breakdown = ImportPricingCalculator.Calculate(new ImportPricingParameters
+        {
+            CarPrice = _listing.PriceCny,
+            CarCurrency = "CNY",
+            DeliveryToVladivostokAmount = deliveryTariff?.AmountRub ?? 0m,
+            DeliveryToVladivostokCurrency = "RUB",
+            IncludeDeliveryToCity = false,
+            EngineCc = CarSpecsParser.ParseEngineCc(_listing.Displacement),
+            PowerHp = powerHp,
+            VehicleYear = _listing.Year ?? DateTime.UtcNow.Year - 3,
+            IsDiesel = isDiesel,
+            IsElectric = isElectric,
+            IsLegalEntity = false,
+            UseResaleUtilization = false,
+            BrokerLaboratoryRub = brokerTariff?.AmountRub ?? 140_000m,
+            Rates = new ImportCurrencyRates
+            {
+                CnyRub = effectiveCnyRate,
+                EurRub = rates["EUR"].Rate,
+                JpyRub = rates["JPY"].Rate,
+                KrwRub = rates["KRW"].Rate
+            }
+        });
+
+        _carPriceRub = breakdown.CarPriceRub;
+        _totalRub = breakdown.TotalRub;
     }
 
     private static string TranslateUrl(string? text) =>

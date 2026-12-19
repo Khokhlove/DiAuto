@@ -54,3 +54,4 @@ ls -lh /opt/diavto/backups
 ```
 
 Скрипт и инструкция: `deploy/backup/diavto-backup.sh`, [deployment.md](deployment.md).
+

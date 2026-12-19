@@ -109,7 +109,6 @@ else
                     <div class="spec-row"><span>Пробег</span><strong>@DisplayFormat.Mileage(_listing.MileageKm)</strong></div>
                     <div class="spec-row"><span>Двигатель</span><strong>@(_listing.Displacement ?? "—")</strong></div>
                     <div class="spec-row"><span>Коробка</span><strong>@Display(CarSpecTranslator.Translate(_listing.Gearbox))</strong></div>
-                    <div class="spec-row"><span>Город в Китае</span><strong>@Display(CarSpecTranslator.Translate(_listing.CityName))</strong></div>
                 </div>
             </section>
 
@@ -346,6 +345,7 @@ else
     private ClientCard? _createdCard;
     private List<ClientCard> _cards = [];
     private List<ServiceTariff> _fromVladivostokTariffs = [];
+    private ServiceTariff? _brokerTariff;
 
     private int _fromVladivostokTariffId;
 
@@ -403,6 +403,7 @@ else
             IsElectric = _fuelKind == "electric",
             IsLegalEntity = _isLegalEntity,
             UseResaleUtilization = _useResaleUtilization,
+            BrokerLaboratoryRub = _brokerTariff?.AmountRub ?? 140_000m,
             Rates = _rates
         });
 
@@ -427,6 +428,7 @@ else
         var tariffs = await TariffService.GetActiveAsync();
         _fromVladivostokTariffs = tariffs.Where(x => x.Kind == ServiceTariffKind.DeliveryFromVladivostok).ToList();
         _fromVladivostokTariffId = ServiceTariffPicker.PickBestMatch(_fromVladivostokTariffs, null)?.Id ?? 0;
+        _brokerTariff = ServiceTariffPicker.PickDefault(tariffs.Where(x => x.Kind == ServiceTariffKind.Broker));
 
         _engineCc = CarSpecsParser.ParseEngineCc(_listing.Displacement);
         var parsedPower = CarSpecsParser.ParsePowerHp(_listing.Title);
@@ -491,7 +493,7 @@ else
                 _createdBy);
 
             await Audit.LogAsync("cards.create",
-                $"Карточка /card/{_createdCard.PublicId} для автомобиля {_listing.ExternalId}: {_createdCard.TotalRub:N0} ₽.");
+                $"Карточка {CardUrl(_createdCard)} для автомобиля {_listing.ExternalId}: {_createdCard.TotalRub:N0} ₽.");
 
             _message = "Карточка создана. Ссылку можно отправить клиенту.";
             await LoadCardsAsync();
@@ -543,7 +545,11 @@ else
             ? "https://diautogo.ru"
             : _publicBaseUrl;
 
-        return $"{baseUrl.TrimEnd('/')}/card/{card.PublicId}";
+        return ClientCardUrlBuilder.Build(
+            baseUrl,
+            card.PublicId,
+            _listing?.BrandName,
+            _listing?.SeriesName);
     }
 
     private static string Display(string? value)

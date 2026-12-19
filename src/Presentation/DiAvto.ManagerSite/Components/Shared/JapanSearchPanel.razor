@@ -1,0 +1,386 @@
+@inject CatalogService CatalogService
+@inject AutolifeClient Autolife
+@inject CurrencyService Currency
+@inject CatalogTableService CatalogTable
+
+<div class="search-panel japan-search-panel" id="japan-search">
+    <div class="search-panel-head">
+        <div>
+            <span class="eyebrow">Японские аукционы</span>
+            <h2>Поиск по Autolife Japan</h2>
+            <p>Лоты японских аукционов: год, двигатель, коробка, привод и пробег. Цены показываются, если аукцион отдаёт их публично.</p>
+        </div>
+        <div class="source-pill">
+            <span class="source-pill-dot"></span>
+            @(SourceSite?.Name ?? "Autolife Japan")
+        </div>
+    </div>
+
+    <div class="alert alert-info" role="alert">
+        Autolife отдаёт цены только авторизованным пользователям. Без входа лоты доступны без цены — они всё равно попадут в сводную таблицу.
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@_error</div>
+    }
+
+    <section class="search-section">
+        <div class="search-section-head">
+            <span class="search-step">01</span>
+            <div>
+                <h3>Автомобиль</h3>
+                <p>Марка и модель</p>
+            </div>
+        </div>
+
+        <div class="search-form-grid search-form-grid-2">
+            <div class="form-field">
+                <label for="autolifeBrand">Марка</label>
+                <select id="autolifeBrand" class="form-select" @bind="_brandId" @bind:after="OnBrandChangedAsync" disabled="@_brandsLoading">
+                    <option value="0">@(_brandsLoading ? "Загружаем марки…" : "Выберите марку")</option>
+                    @foreach (var brand in _brands)
+                    {
+                        <option value="@brand.Id">@BrandLabel(brand)</option>
+                    }
+                </select>
+            </div>
+
+            <div class="form-field">
+                <label for="autolifeModel">Модель</label>
+                <select id="autolifeModel" class="form-select" @bind="_modelName" disabled="@(_brandId == 0 || _seriesLoading)">
+                    <option value="">@(_seriesLoading ? "Загружаем модели…" : "Все модели")</option>
+                    @foreach (var series in _series)
+                    {
+                        <option value="@series.Name">@series.Name @SeriesCount(series)</option>
+                    }
+                </select>
+            </div>
+        </div>
+    </section>
+
+    <section class="search-section">
+        <div class="search-section-head">
+            <span class="search-step">02</span>
+            <div>
+                <h3>Фильтры</h3>
+                <p>Год выпуска и пробег</p>
+            </div>
+        </div>
+
+        <div class="search-form-grid search-form-grid-3">
+            <div class="form-field">
+                <label for="autolifeYearFrom">Год от</label>
+                <input id="autolifeYearFrom" type="number" class="form-control" min="1990" max="@DateTime.Now.Year" placeholder="2015" @bind="_yearFrom" />
+            </div>
+
+            <div class="form-field">
+                <label for="autolifeYearTo">Год до</label>
+                <input id="autolifeYearTo" type="number" class="form-control" min="1990" max="@DateTime.Now.Year" placeholder="@DateTime.Now.Year" @bind="_yearTo" />
+            </div>
+
+            <div class="form-field">
+                <label for="autolifeMileage">Пробег до, км</label>
+                <input id="autolifeMileage" type="number" class="form-control" min="0" step="1000" placeholder="150000" @bind="_mileageMax" />
+            </div>
+        </div>
+    </section>
+
+    <div class="search-actions">
+        <button type="button" class="btn btn-primary" @onclick="SearchFirstPageAsync" disabled="@(_loading || _brandId == 0)">
+            @if (_loading)
+            {
+                <span class="spinner"></span>
+            }
+            Найти лоты
+        </button>
+        <span class="muted">@_status</span>
+    </div>
+
+    @if (_result is not null)
+    {
+        <div class="japan-results-head">
+            <div>
+                <span class="eyebrow">Результаты</span>
+                <h3>Найдено лотов: @_result.Total.ToString("N0")</h3>
+            </div>
+            <span class="badge-soft">В таблицу: @_catalogRows</span>
+        </div>
+
+        <div class="japan-lot-grid">
+            @foreach (var lot in _result.Lots)
+            {
+                <article class="japan-lot-card">
+                    <a class="japan-lot-photo" href="@lot.DetailUrl" target="_blank" rel="noopener noreferrer">
+                        <img src="@(string.IsNullOrWhiteSpace(lot.PhotoUrl) ? "/img/car-placeholder.svg" : lot.PhotoUrl + "&w=320")"
+                             alt="@lot.Title" loading="lazy" referrerpolicy="no-referrer" />
+                    </a>
+                    <div class="japan-lot-body">
+                        <div class="japan-lot-top">
+                            <strong>@lot.Title</strong>
+                            <span>@lot.Grade</span>
+                        </div>
+                        <div class="japan-lot-meta">
+                            <span>Лот @lot.LotNumber</span>
+                            <span>@lot.Auction</span>
+                            <span>@lot.AuctionDate</span>
+                        </div>
+                        <div class="japan-lot-specs">
+                            <span>@(lot.EngineCc is > 0 ? (lot.EngineCc.Value / 1000m).ToString("0.0") + " л" : "—")</span>
+                            <span>@(lot.PowerHp is > 0 ? lot.PowerHp + " л.с." : "—")</span>
+                            <span>@DisplayGearbox(lot.Transmission)</span>
+                            <span>@DisplayDrive(lot.Drive)</span>
+                            <span>@(lot.MileageKm is > 0 ? DisplayFormat.Mileage(lot.MileageKm) : "пробег по запросу")</span>
+                        </div>
+                        <div class="japan-lot-price">
+                            @if (lot.PriceJpy is > 0)
+                            {
+                                <strong>@DisplayFormat.Number(lot.PriceJpy.Value) ¥</strong>
+                                <span>≈ @DisplayFormat.Rub(lot.PriceJpy.Value * _jpyRate * (1m + _markupPercent / 100m))</span>
+                            }
+                            else
+                            {
+                                <strong>Цена по запросу</strong>
+                                <span>скрыта аукционом</span>
+                            }
+                        </div>
+                        <div class="japan-lot-actions">
+                            <a href="@lot.DetailUrl" target="_blank" rel="noopener noreferrer">Открыть лот ↗</a>
+                            <span class="muted">@lot.ModelCode</span>
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+
+        @if (_result.Lots.Count == 0)
+        {
+            <p class="muted">По выбранным фильтрам лоты не найдены.</p>
+        }
+
+        <div class="pagination">
+            <button class="btn btn-sm btn-outline-secondary" disabled="@(_page <= 1 || _loading)" @onclick="PrevPageAsync">← Назад</button>
+            <span>Страница @_page из @_pageCount</span>
+            <button class="btn btn-sm btn-outline-secondary" disabled="@(_page >= _pageCount || _loading)" @onclick="NextPageAsync">Вперёд →</button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public SourceSite? SourceSite { get; set; }
+
+    private List<Brand> _brands = [];
+    private List<CarSeries> _series = [];
+    private int _brandId;
+    private string _modelName = "";
+    private int? _yearFrom;
+    private int? _yearTo;
+    private int? _mileageMax;
+    private bool _brandsLoading = true;
+    private bool _seriesLoading;
+    private bool _loading;
+    private string? _error;
+    private string _status = "Выберите марку и модель, затем запустите поиск.";
+    private AutolifeSearchResult? _result;
+    private int _page = 1;
+    private int _pageCount = 1;
+    private int _catalogRows;
+    private decimal _jpyRate;
+    private decimal _markupPercent;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _brands = await CatalogService.GetBrandsAsync(sourceSiteId: SourceSite?.Id);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Не удалось загрузить марки Autolife: {ex.Message}";
+        }
+        finally
+        {
+            _brandsLoading = false;
+        }
+    }
+
+    private async Task OnBrandChangedAsync()
+    {
+        _series = [];
+        _modelName = "";
+        _seriesLoading = _brandId > 0;
+
+        if (_brandId > 0)
+        {
+            try
+            {
+                _series = await CatalogService.GetSeriesAsync(_brandId);
+            }
+            catch (Exception ex)
+            {
+                _error = $"Не удалось загрузить модели: {ex.Message}";
+            }
+        }
+
+        _seriesLoading = false;
+    }
+
+    private async Task SearchFirstPageAsync()
+    {
+        _page = 1;
+        await SearchAsync();
+    }
+
+    private async Task PrevPageAsync()
+    {
+        if (_page <= 1)
+        {
+            return;
+        }
+
+        _page--;
+        await SearchAsync();
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (_page >= _pageCount)
+        {
+            return;
+        }
+
+        _page++;
+        await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        var brand = _brands.FirstOrDefault(x => x.Id == _brandId);
+        if (brand is null)
+        {
+            _error = "Выберите марку.";
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        _status = "Запрашиваем лоты на Autolife…";
+        StateHasChanged();
+
+        try
+        {
+            var rates = await Currency.GetRatesAsync(["JPY"]);
+            _markupPercent = await Currency.GetMarkupPercentAsync();
+            _jpyRate = rates.TryGetValue("JPY", out var jpy) ? jpy.Rate : 0m;
+
+            var result = await Autolife.SearchLotsAsync(new AutolifeSearchQuery
+            {
+                BrandId = brand.ExternalId,
+                Model = string.IsNullOrWhiteSpace(_modelName) ? null : _modelName,
+                YearFrom = _yearFrom,
+                YearTo = _yearTo,
+                MileageMaxKm = _mileageMax,
+                Page = _page,
+                PageSize = 20
+            });
+
+            foreach (var lot in result.Lots)
+            {
+                lot.Title = BuildLotTitle(brand, _modelName, lot);
+            }
+
+            _result = result;
+            _page = result.Page;
+            _pageCount = result.PageCount;
+
+            if (!string.IsNullOrWhiteSpace(_modelName) && result.Lots.Count > 0)
+            {
+                _catalogRows = await CatalogTable.ApplyAutolifeLotsAsync(
+                    brand.Name,
+                    _modelName,
+                    result.Lots,
+                    _jpyRate,
+                    _markupPercent);
+                _status = $"Загружено {result.Lots.Count} лотов, в сводную таблицу добавлено {_catalogRows} строк.";
+            }
+            else if (string.IsNullOrWhiteSpace(_modelName))
+            {
+                _catalogRows = 0;
+                _status = $"Загружено {result.Lots.Count} лотов. Выберите модель, чтобы добавить их в сводную таблицу.";
+            }
+            else
+            {
+                _catalogRows = 0;
+                _status = "Лоты не найдены.";
+            }
+
+            if (result.IsGuest && result.Lots.Count > 0 && result.Lots.All(x => x.PriceJpy is null))
+            {
+                _status += " Цены скрыты: нужен вход в аккаунт Autolife.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Autolife не ответил: {ex.Message}";
+            _status = "Поиск не выполнен.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static string BuildLotTitle(Brand brand, string? modelName, AutolifeLot lot)
+    {
+        var name = BrandLabelStatic(brand);
+        var model = string.IsNullOrWhiteSpace(modelName) ? lot.ModelCode : modelName;
+        var parts = new[] { name, model, lot.Year?.ToString(), lot.Grade }
+            .Where(x => !string.IsNullOrWhiteSpace(x));
+        return string.Join(" ", parts);
+    }
+
+    private static string BrandLabelStatic(Brand brand)
+    {
+        return !string.IsNullOrWhiteSpace(brand.NameRu)
+            ? brand.NameRu!
+            : !string.IsNullOrWhiteSpace(brand.NameLatin)
+                ? brand.NameLatin!
+                : brand.Name;
+    }
+
+    private string BrandLabel(Brand brand) => BrandLabelStatic(brand);
+
+    private static string SeriesCount(CarSeries series)
+    {
+        return string.IsNullOrWhiteSpace(series.PriceRange) ? "" : $"· {series.PriceRange}";
+    }
+
+    private static string DisplayGearbox(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "КПП —";
+        }
+
+        var normalized = value.ToUpperInvariant();
+        return normalized.Contains("CVT") ? "CVT"
+            : normalized.Contains("MT") ? "МКПП"
+            : normalized.Contains("AT") || normalized.Contains("FAT") ? "АКПП"
+            : value;
+    }
+
+    private static string DisplayDrive(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "Привод —";
+        }
+
+        var normalized = value.ToLowerInvariant();
+        return normalized.Contains("ff") ? "2WD"
+            : normalized.Contains("fr") ? "RWD"
+            : normalized.Contains("4") ? "4WD"
+            : value.ToUpperInvariant();
+    }
+}

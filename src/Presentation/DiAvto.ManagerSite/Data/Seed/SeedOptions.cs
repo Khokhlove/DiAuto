@@ -9,6 +9,6 @@ public sealed class SeedOptions
     public string AdminEmail { get; set; } = "admin";
     public string AdminPassword { get; set; } = "admin";
     public string AdminDisplayName { get; set; } = "Администратор";
-    public string Che168DetailUrlTemplate { get; set; } = "https://m.che168.com/cardetail/index?infoid={infoid}";
+    public string Che168DetailUrlTemplate { get; set; } = "https://www.che168.com/dealer/{dealerid}/{infoid}.html";
 }
 

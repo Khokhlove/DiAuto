@@ -1,0 +1,81 @@
+@using System.ComponentModel.DataAnnotations
+@inject ILeadService LeadService
+
+@if (_sent)
+{
+    <div class="hero-lead-success">
+        <strong>Заявка отправлена.</strong>
+        <span>Свяжемся с вами в ближайшее время.</span>
+    </div>
+}
+else
+{
+    <EditForm Model="_model" OnValidSubmit="SubmitAsync" class="hero-lead-form">
+        <DataAnnotationsValidator />
+
+        <div class="hero-lead-field">
+            <InputText @bind-Value="_model.Name" class="input" placeholder="Ваше имя" />
+            <ValidationMessage For="() => _model.Name" />
+        </div>
+
+        <div class="hero-lead-field">
+            <InputText @bind-Value="_model.Phone" class="input" placeholder="Номер телефона" />
+            <ValidationMessage For="() => _model.Phone" />
+        </div>
+
+        <label class="hero-lead-consent">
+            <InputCheckbox @bind-Value="_model.Consent" />
+            <span>Согласен на обработку персональных данных</span>
+        </label>
+        <ValidationMessage For="() => _model.Consent" />
+
+        <button type="submit" class="btn btn-primary btn-block" disabled="@_busy">@ButtonText</button>
+
+        @if (_error is not null)
+        {
+            <div class="hero-lead-error">@_error</div>
+        }
+    </EditForm>
+}
+
+@code {
+    [Parameter] public string Source { get; set; } = "hero";
+    [Parameter] public string ButtonText { get; set; } = "Подобрать авто";
+
+    private readonly HeroLeadModel _model = new();
+    private bool _busy;
+    private bool _sent;
+    private string? _error;
+
+    private async Task SubmitAsync()
+    {
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            await LeadService.SubmitAsync(new LeadRequest(_model.Name, _model.Phone, null, Source));
+            _sent = true;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private sealed class HeroLeadModel
+    {
+        [Required(ErrorMessage = "Укажите имя")]
+        public string Name { get; set; } = "";
+
+        [Required(ErrorMessage = "Укажите телефон")]
+        public string Phone { get; set; } = "";
+
+        [Range(typeof(bool), "true", "true", ErrorMessage = "Нужно согласие на обработку данных")]
+        public bool Consent { get; set; }
+    }
+}

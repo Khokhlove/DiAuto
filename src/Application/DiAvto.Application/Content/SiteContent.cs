@@ -30,6 +30,7 @@ public static class SiteContent
     public const string TelegramUrl = "https://t.me/+79233177779";
     public const string VkUrl = "https://vk.ru/diauto1";
     public const string MaxUrl = "https://max.ru/diauto";
+    public const string InstagramUrl = "https://www.instagram.com/diauto1";
     public const string LegalEntity = "ИП Кулик А.С.";
     public const string CarActionLabel = "Оставить заявку";
     public const string CarPriceDisclaimer = "Автомобиль ориентировочно. Финальная цена является предварительной.";
@@ -44,8 +45,7 @@ public static class SiteContent
         new("Этапы работы", "/stages-of-work"),
         new("Автокредит", "/auto-credit"),
         new("Отзывы", "/reviews"),
-        new("О нас", "/about"),
-        new("Контакты", "/contacts")
+        new("О нас", "/about")
     ];
 
     public static IReadOnlyList<HeroSlide> HeroSlides { get; } =

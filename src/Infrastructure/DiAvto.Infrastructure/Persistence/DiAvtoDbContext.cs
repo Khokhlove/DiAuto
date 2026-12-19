@@ -15,6 +15,7 @@ public class DiAvtoDbContext(DbContextOptions<DiAvtoDbContext> options)
     public DbSet<CarPhoto> CarPhotos => Set<CarPhoto>();
     public DbSet<SearchRequest> SearchRequests => Set<SearchRequest>();
     public DbSet<SearchResultItem> SearchResultItems => Set<SearchResultItem>();
+    public DbSet<CatalogEntry> CatalogEntries => Set<CatalogEntry>();
     public DbSet<CurrencyRate> CurrencyRates => Set<CurrencyRate>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     public DbSet<AdminAuditLog> AdminAuditLogs => Set<AdminAuditLog>();
@@ -147,6 +148,34 @@ public class DiAvtoDbContext(DbContextOptions<DiAvtoDbContext> options)
                 .WithMany(x => x.SearchResults)
                 .HasForeignKey(x => x.CarListingId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CatalogEntry>(entity =>
+        {
+            entity.HasIndex(x => x.GroupKey).IsUnique();
+            entity.HasIndex(x => new { x.CountryImport, x.Brand, x.Year });
+            entity.HasIndex(x => x.LastSearchRequestId);
+            entity.Property(x => x.GroupKey).HasMaxLength(500);
+            entity.Property(x => x.CountryBrand).HasMaxLength(80);
+            entity.Property(x => x.CountryImport).HasMaxLength(80);
+            entity.Property(x => x.Brand).HasMaxLength(160);
+            entity.Property(x => x.Model).HasMaxLength(200);
+            entity.Property(x => x.BodyType).HasMaxLength(200);
+            entity.Property(x => x.Drive).HasMaxLength(200);
+            entity.Property(x => x.Engine).HasMaxLength(200);
+            entity.Property(x => x.Gearbox).HasMaxLength(200);
+            entity.Property(x => x.Power).HasMaxLength(200);
+            entity.Property(x => x.Mileage).HasMaxLength(120);
+            entity.Property(x => x.Note).HasMaxLength(4000);
+            entity.Property(x => x.ModelUrl).HasMaxLength(1000);
+            entity.Property(x => x.OldPrice).HasMaxLength(500);
+            entity.Property(x => x.Source).HasMaxLength(32);
+            entity.Property(x => x.PriceFrom).HasPrecision(18, 2);
+
+            entity.HasOne(x => x.LastSearchRequest)
+                .WithMany()
+                .HasForeignKey(x => x.LastSearchRequestId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         builder.Entity<CurrencyRate>(entity =>

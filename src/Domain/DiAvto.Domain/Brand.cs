@@ -31,7 +31,7 @@ public class Brand
 
     public string DisplayName =>
         !string.IsNullOrWhiteSpace(NameRu) ? NameRu! :
-        !string.IsNullOrWhiteSpace(NameLatin) ? $"{NameLatin} / {Name}" :
+        !string.IsNullOrWhiteSpace(NameLatin) ? NameLatin! :
         Name;
 }
 

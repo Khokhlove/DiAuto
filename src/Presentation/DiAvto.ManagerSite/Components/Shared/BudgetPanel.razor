@@ -1,14 +1,25 @@
 @inject ServiceTariffService TariffService
 @inject CurrencyService CurrencyService
 
-<section class="budget-panel">
-    <div class="budget-panel-head">
-        <h3>Сначала расходы, потом автомобиль</h3>
-        @if (State.Loading)
-        {
+<section class="budget-panel @(Embedded ? "budget-panel-embedded" : "")">
+    @if (Embedded && State.Loading)
+    {
+        <div class="loading-block compact">
             <span class="spinner"></span>
-        }
-    </div>
+            <p>Загружаем тарифы и курс…</p>
+        </div>
+    }
+
+    @if (!Embedded)
+    {
+        <div class="budget-panel-head">
+            <h3>Сначала расходы, потом автомобиль</h3>
+            @if (State.Loading)
+            {
+                <span class="spinner"></span>
+            }
+        </div>
+    }
 
     @if (State.Error is not null)
     {
@@ -17,6 +28,12 @@
 
     @if (!State.Loading)
     {
+        <div class="budget-source-note">
+            <span>Параметры автомобиля из фильтров</span>
+            <strong>@State.EngineCc см³ · @State.PowerHp л.с. · @State.VehicleYear г.</strong>
+            <small>Объём, мощность и год берутся из фильтров поиска, отдельно их вводить не нужно.</small>
+        </div>
+
         <div class="budget-fields">
             <div class="form-field">
                 <label>Валюта бюджета</label>
@@ -44,24 +61,6 @@
         <div class="budget-section-title">Автомобиль и логистика</div>
 
         <div class="budget-car-grid">
-            <div class="form-field">
-                <label for="engineCc">Объём, см³</label>
-                <input id="engineCc" type="number" class="form-control" min="1" step="1"
-                       @bind="State.EngineCc" />
-            </div>
-
-            <div class="form-field">
-                <label for="powerHp">Мощность, л.с.</label>
-                <input id="powerHp" type="number" class="form-control" min="1" step="1"
-                       @bind="State.PowerHp" />
-            </div>
-
-            <div class="form-field">
-                <label for="vehicleYear">Год выпуска</label>
-                <input id="vehicleYear" type="number" class="form-control" min="1990" max="@DateTime.Now.Year"
-                       @bind="State.VehicleYear" />
-            </div>
-
             <div class="form-field">
                 <label for="fuelKind">Тип двигателя</label>
                 <select id="fuelKind" class="form-select" @bind="State.FuelKind">
@@ -127,6 +126,9 @@
 @code {
     [Parameter]
     public SearchBudgetState State { get; set; } = new();
+
+    [Parameter]
+    public bool Embedded { get; set; }
 
     private SearchBudgetPlan? Plan => State.BuildPlan();
 

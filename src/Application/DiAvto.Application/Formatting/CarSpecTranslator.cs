@@ -174,12 +174,148 @@ public static class CarSpecTranslator
         {
             var parts = trimmed
                 .Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(part => Values.GetValueOrDefault(part, part));
+                .Select(part => Values.GetValueOrDefault(part, StripChinese(part) ?? ""))
+                .Where(x => !string.IsNullOrWhiteSpace(x));
 
             return string.Join("/", parts);
         }
 
-        return trimmed;
+        return ContainsChinese(trimmed) ? StripChinese(trimmed) ?? "" : trimmed;
+    }
+
+    /// <summary>Привод в терминах сводной таблицы: 2WD, 4WD, RWD.</summary>
+    public static string TranslateDrive(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "";
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Contains("四驱", StringComparison.Ordinal))
+        {
+            return "4WD";
+        }
+
+        if (trimmed.Contains("后驱", StringComparison.Ordinal))
+        {
+            return "RWD";
+        }
+
+        if (trimmed.Contains("前驱", StringComparison.Ordinal))
+        {
+            return "2WD";
+        }
+
+        if (trimmed.Contains("全轮", StringComparison.Ordinal) || trimmed.Contains("AWD", StringComparison.OrdinalIgnoreCase))
+        {
+            return "4WD";
+        }
+
+        return ContainsChinese(trimmed) ? "" : trimmed;
+    }
+
+    /// <summary>Тип кузова по значению площадки или параметра «车身结构».</summary>
+    public static string TranslateBodyStyle(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "";
+        }
+
+        var trimmed = value.Trim();
+
+        if (trimmed.Contains("三厢", StringComparison.Ordinal))
+        {
+            return "Седан";
+        }
+
+        if (trimmed.Contains("两厢", StringComparison.Ordinal) || trimmed.Contains("掀背", StringComparison.Ordinal))
+        {
+            return trimmed.Contains("掀背", StringComparison.Ordinal) ? "Лифтбек" : "Хэтчбек";
+        }
+
+        if (trimmed.Contains("旅行", StringComparison.Ordinal))
+        {
+            return "Универсал";
+        }
+
+        if (trimmed.Contains("SUV", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("跨界", StringComparison.Ordinal))
+        {
+            return "Кроссовер";
+        }
+
+        if (trimmed.Contains("越野", StringComparison.Ordinal))
+        {
+            return "Внедорожник";
+        }
+
+        if (trimmed.Contains("MPV", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("面包", StringComparison.Ordinal) ||
+            trimmed.Contains("商务", StringComparison.Ordinal))
+        {
+            return "Минивэн";
+        }
+
+        if (trimmed.Contains("皮卡", StringComparison.Ordinal))
+        {
+            return "Пикап";
+        }
+
+        if (trimmed.Contains("跑车", StringComparison.Ordinal))
+        {
+            return "Спорткар";
+        }
+
+        return Values.TryGetValue(trimmed, out var exact) &&
+               exact is "Седан" or "Хэтчбек" or "Лифтбек" or "Универсал" or "Кроссовер" or "Минивэн" or "Пикап" or "Спорткар" or "Внедорожник"
+            ? exact
+            : "";
+    }
+
+    /// <summary>Коробка передач в терминах сводной таблицы: АКПП, МКПП, CVT, РКПП.</summary>
+    public static string TranslateTableGearbox(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "";
+        }
+
+        var trimmed = value.Trim();
+
+        if (trimmed.Contains("双离合", StringComparison.Ordinal) ||
+            trimmed.Contains("DCT", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("Робот", StringComparison.OrdinalIgnoreCase))
+        {
+            return "РКПП";
+        }
+
+        if (trimmed.Contains("无级", StringComparison.Ordinal) ||
+            trimmed.Contains("CVT", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("Вариатор", StringComparison.OrdinalIgnoreCase))
+        {
+            return "CVT";
+        }
+
+        if (trimmed.Contains("手动", StringComparison.Ordinal) ||
+            trimmed.Contains("МКПП", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("MT", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("Механика", StringComparison.OrdinalIgnoreCase))
+        {
+            return "МКПП";
+        }
+
+        if (trimmed.Contains("自动", StringComparison.Ordinal) ||
+            trimmed.Contains("手自一体", StringComparison.Ordinal) ||
+            trimmed.Contains("АКПП", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("AT", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("Автомат", StringComparison.OrdinalIgnoreCase))
+        {
+            return "АКПП";
+        }
+
+        return ContainsChinese(trimmed) ? "" : trimmed;
     }
 
     public static string BuildTitle(
@@ -204,7 +340,16 @@ public static class CarSpecTranslator
 
         if (parts.Count == 0)
         {
-            return string.IsNullOrWhiteSpace(fallbackTitle) ? "Автомобиль" : fallbackTitle.Trim();
+            if (string.IsNullOrWhiteSpace(fallbackTitle))
+            {
+                return "Автомобиль";
+            }
+
+            var fallback = ContainsChinese(fallbackTitle)
+                ? StripChinese(fallbackTitle) ?? "Автомобиль"
+                : fallbackTitle.Trim();
+
+            return string.IsNullOrWhiteSpace(fallback) ? "Автомобиль" : fallback;
         }
 
         return string.Join(" ", parts);
@@ -212,7 +357,141 @@ public static class CarSpecTranslator
 
     public static string TranslateBrand(string? value) => ResolveBrand(value) ?? "";
 
-    public static string TranslateSeries(string? value) => ResolveSeries(value) ?? "";
+    public static string TranslateSeries(string? value, string? brandName = null)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "";
+        }
+
+        var normalized = value.Trim();
+
+        if (!string.IsNullOrWhiteSpace(brandName) &&
+            normalized.StartsWith(brandName, StringComparison.Ordinal))
+        {
+            normalized = normalized[brandName.Length..].Trim();
+        }
+
+        var localized = ModelLocalization.GetName(normalized);
+        if (!string.IsNullOrWhiteSpace(localized))
+        {
+            return localized;
+        }
+
+        normalized = NormalizeSeriesSuffixes(normalized);
+        var label = ContainsChinese(normalized) ? StripChinese(normalized) : normalized;
+        label = CleanSeriesLabel(label);
+
+        return IsMeaninglessSeriesLabel(label) ? "" : label;
+    }
+
+    public static string NormalizeSeriesSuffixes(string value)
+    {
+        var normalized = value
+            .Replace("新能源", " PHEV ", StringComparison.Ordinal)
+            .Replace("插电式混合动力", " PHEV ", StringComparison.Ordinal)
+            .Replace("插电式混动", " PHEV ", StringComparison.Ordinal)
+            .Replace("插电混动", " PHEV ", StringComparison.Ordinal)
+            .Replace("双擎E+", " Hybrid E+ ", StringComparison.Ordinal)
+            .Replace("双擎", " Hybrid ", StringComparison.Ordinal)
+            .Replace("多功能旅行车", " Gran Tourer ", StringComparison.Ordinal)
+            .Replace("旅行车", " Touring ", StringComparison.Ordinal)
+            .Replace("轿跑", " Coupe ", StringComparison.Ordinal)
+            .Replace("皮卡", " Pickup ", StringComparison.Ordinal)
+            .Replace("(进口)", " (импорт)", StringComparison.Ordinal)
+            .Replace("（进口）", " (импорт)", StringComparison.Ordinal)
+            .Replace("(海外)", " (за рубежом)", StringComparison.Ordinal)
+            .Replace("（海外）", " (за рубежом)", StringComparison.Ordinal);
+
+        return CleanSeriesLabel(normalized);
+    }
+
+    /// <summary>
+    /// Убирает пустые и висячие скобки, лишние пробелы и разделители.
+    /// </summary>
+    public static string CleanSeriesLabel(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "";
+        }
+
+        var cleaned = value.Trim();
+
+        string previous;
+        do
+        {
+            previous = cleaned;
+            cleaned = cleaned
+                .Replace("()", "", StringComparison.Ordinal)
+                .Replace("（）", "", StringComparison.Ordinal)
+                .Replace("( )", "", StringComparison.Ordinal)
+                .Replace("（ ）", "", StringComparison.Ordinal);
+        }
+        while (!string.Equals(cleaned, previous, StringComparison.Ordinal));
+
+        cleaned = string.Join(
+            ' ',
+            cleaned.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        if (cleaned.Contains('(') && !cleaned.Contains(')'))
+        {
+            cleaned = cleaned.Replace("(", "", StringComparison.Ordinal);
+        }
+
+        if (cleaned.Contains(')') && !cleaned.Contains('('))
+        {
+            cleaned = cleaned.Replace(")", "", StringComparison.Ordinal);
+        }
+
+        return cleaned.Trim(' ', '-', '/', '·', ',');
+    }
+
+    /// <summary>
+    /// Подпись «импорт» или «за рубежом» без названия модели ничего не говорит
+    /// покупателю и не должна попадать в список моделей.
+    /// </summary>
+    public static bool IsMeaninglessSeriesLabel(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var normalized = CleanSeriesLabel(value)
+            .Replace("(импорт)", "", StringComparison.OrdinalIgnoreCase)
+            .Replace("(за рубежом)", "", StringComparison.OrdinalIgnoreCase)
+            .Trim('(', ')', ' ');
+
+        if (normalized.Length == 0)
+        {
+            return true;
+        }
+
+        if (normalized.Equals("импорт", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("за рубежом", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("import", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("overseas", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var tokens = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return tokens.Length > 0 && tokens.All(PowertrainOnlyTokens.Contains);
+    }
+
+    private static readonly HashSet<string> PowertrainOnlyTokens = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "PHEV",
+        "HEV",
+        "MHEV",
+        "EV",
+        "Hybrid",
+        "E+",
+        "DM",
+        "DM-i",
+        "DMi"
+    };
 
     private static string? ResolveBrand(string? value)
     {
@@ -226,7 +505,7 @@ public static class CarSpecTranslator
             return value;
         }
 
-        return BrandLocalization.GetRussianName(value) ?? value;
+        return BrandLocalization.GetRussianName(value) ?? StripChinese(value);
     }
 
     private static string? ResolveSeries(string? value)
@@ -242,12 +521,18 @@ public static class CarSpecTranslator
             return localized;
         }
 
-        if (!ContainsChinese(value))
-        {
-            return value;
-        }
+        var normalized = NormalizeSeriesSuffixes(value);
+        var label = ContainsChinese(normalized) ? StripChinese(normalized) : normalized;
+        label = CleanSeriesLabel(label);
 
-        var latin = new string(value.Where(ch => ch is < '\u4e00' or > '\u9fff').ToArray()).Trim();
+        return IsMeaninglessSeriesLabel(label) ? null : label;
+    }
+
+    private static string? StripChinese(string value)
+    {
+        var latin = new string(value.Where(ch => ch is < '\u4e00' or > '\u9fff').ToArray())
+            .Trim(' ', '-', '/', '·', ',', '.');
+
         return string.IsNullOrWhiteSpace(latin) ? null : latin;
     }
 

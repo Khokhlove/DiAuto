@@ -11,6 +11,7 @@
 <PageHeader Eyebrow="Обзор" Title="Сводка"
             Description="Главные показатели, последние запросы и состояние источников.">
     <Actions>
+        <a class="btn btn-outline-secondary btn-sm" href="/admin/catalog-table">Сводная таблица</a>
         <a class="btn btn-outline-secondary btn-sm" href="/" target="_blank">Открыть сайт ↗</a>
         <a class="btn btn-primary btn-sm" href="/#search">Новый поиск</a>
     </Actions>
@@ -77,7 +78,7 @@ else
                         {
                             <tr>
                                 <td>
-                                    <strong>@request.BrandName</strong>
+                                    <strong>@(CarSpecTranslator.TranslateBrand(request.BrandName) is { Length: > 0 } brand ? brand : "Бренд")</strong>
                                     @if (!string.IsNullOrWhiteSpace(request.SeriesName))
                                     {
                                         <span class="muted"> · @CarSpecTranslator.TranslateSeries(request.SeriesName)</span>

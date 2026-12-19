@@ -43,6 +43,7 @@ public sealed class SearchBudgetState
 
         var cityTariff = ActiveTariffs.FirstOrDefault(x => x.Id == DeliveryFromVladivostokTariffId)
                          ?? ServiceTariffPicker.PickDefault(ForKind(ServiceTariffKind.DeliveryFromVladivostok));
+        var brokerTariff = ServiceTariffPicker.PickDefault(ForKind(ServiceTariffKind.Broker));
 
         var template = new ImportPricingParameters
         {
@@ -57,6 +58,7 @@ public sealed class SearchBudgetState
             IsElectric = IsElectric,
             IsLegalEntity = IsLegalEntity,
             UseResaleUtilization = UseResaleUtilization,
+            BrokerLaboratoryRub = brokerTariff?.AmountRub ?? 140_000m,
             Rates = Rates
         };
 

@@ -7,16 +7,16 @@
 
 <PageTitle>Тарифы — DiAvto · Кабинет менеджера</PageTitle>
 
-<PageHeader Eyebrow="Настройки" Title="Тарифы доставки до города"
-            Description="Стоимость доставки из Владивостока до города клиента. Осмотр, таможня, брокер, комиссии и банк рассчитываются автоматически.">
+<PageHeader Eyebrow="Настройки" Title="Сервисные тарифы"
+            Description="Доставка, осмотр, растаможка и услуги брокера. Эти суммы попадают в расчёт бюджета и в карточку клиента.">
     <Actions>
         <a class="btn btn-outline-secondary btn-sm" href="/admin/cards">Карточки клиента</a>
     </Actions>
 </PageHeader>
 
 <div class="alert alert-info" role="alert">
-    Здесь настраивается только доставка из Владивостока до города клиента. Остальные расходы рассчитываются по правилам:
-    осмотр 900 ¥, брокер и лаборатория 140 000 ₽, наша комиссия и банковская комиссия 2,5%.
+    Настройте тарифы для каждого типа услуг. Для расчёта карточки клиента берётся тариф по умолчанию
+    выбранного типа. Если тариф не нужен — оставьте 0 ₽. Брокер и лаборатория теперь настраиваются отдельно.
 </div>
 
 @if (_message is not null)
@@ -43,7 +43,7 @@
             <div class="form-field">
                 <label>Тип услуги</label>
                 <select class="form-select" @bind="_editKind">
-                    @foreach (var kind in new[] { ServiceTariffKind.DeliveryFromVladivostok })
+                    @foreach (var kind in ServiceTariffKinds.All)
                     {
                         <option value="@kind">@ServiceTariffKinds.Title(kind)</option>
                     }
@@ -88,7 +88,7 @@
         @if (_editAmount == 0)
         {
             <div class="alert alert-warning tariff-warning" role="alert">
-                Стоимость не заполнена. Проверьте сумму, чтобы клиент не получил предложение с нулевой доставкой или осмотром.
+                Стоимость не заполнена. Проверьте сумму, чтобы клиент не получил предложение с нулевой стоимостью услуги.
             </div>
         }
 
@@ -112,7 +112,7 @@
 else
 {
     <div class="tariff-sections">
-        @foreach (var kind in new[] { ServiceTariffKind.DeliveryFromVladivostok })
+        @foreach (var kind in ServiceTariffKinds.All)
         {
             var kindValue = kind;
             var items = ForKind(kindValue);

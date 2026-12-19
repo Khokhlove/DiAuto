@@ -56,11 +56,19 @@ public sealed class ClientCardService
 
         await _translation.EnsureTranslatedAsync(listing, cancellationToken: cancellationToken);
 
+        var localization = await ListingLocalization.LoadAsync(_db, cancellationToken);
+        ListingLocalization.Apply(listing, localization);
+
+        var activeTariffs = await _tariffs.GetActiveAsync(cancellationToken);
+        var brokerTariff = ServiceTariffPicker.PickDefault(
+            activeTariffs.Where(x => x.Kind == ServiceTariffKind.Broker));
+
         ServiceTariff? cityTariff = null;
         if (includeDeliveryToCity && deliveryFromVladivostokTariffId is > 0)
         {
-            cityTariff = (await _tariffs.GetByIdsAsync([deliveryFromVladivostokTariffId.Value], cancellationToken))
-                .FirstOrDefault(x => x.Kind == ServiceTariffKind.DeliveryFromVladivostok)
+            cityTariff = activeTariffs
+                .FirstOrDefault(x => x.Id == deliveryFromVladivostokTariffId.Value &&
+                                     x.Kind == ServiceTariffKind.DeliveryFromVladivostok)
                 ?? throw new InvalidOperationException("Тариф доставки до города клиента не найден или отключён.");
         }
 
@@ -80,6 +88,7 @@ public sealed class ClientCardService
             IsElectric = isElectric,
             IsLegalEntity = isLegalEntity,
             UseResaleUtilization = useResaleUtilization,
+            BrokerLaboratoryRub = brokerTariff?.AmountRub ?? 140_000m,
             Rates = new ImportCurrencyRates
             {
                 CnyRub = rates["CNY"].Rate,
@@ -137,18 +146,26 @@ public sealed class ClientCardService
             return null;
         }
 
-        return await _db.ClientCards
+        var card = await _db.ClientCards
             .AsNoTracking()
             .Include(x => x.CarListing)
                 .ThenInclude(x => x.SourceSite)
             .Include(x => x.CarListing)
                 .ThenInclude(x => x.Photos)
             .FirstOrDefaultAsync(x => x.PublicId == publicId, cancellationToken);
+
+        if (card is not null)
+        {
+            var localization = await ListingLocalization.LoadAsync(_db, cancellationToken);
+            ListingLocalization.Apply(card.CarListing, localization);
+        }
+
+        return card;
     }
 
     public async Task<List<ClientCard>> GetRecentAsync(int take = 100, CancellationToken cancellationToken = default)
     {
-        return await _db.ClientCards
+        var cards = await _db.ClientCards
             .AsNoTracking()
             .Include(x => x.CarListing)
                 .ThenInclude(x => x.SourceSite)
@@ -157,6 +174,14 @@ public sealed class ClientCardService
             .OrderByDescending(x => x.CreatedAt)
             .Take(Math.Clamp(take, 1, 500))
             .ToListAsync(cancellationToken);
+
+        var localization = await ListingLocalization.LoadAsync(_db, cancellationToken);
+        foreach (var card in cards)
+        {
+            ListingLocalization.Apply(card.CarListing, localization);
+        }
+
+        return cards;
     }
 
     public async Task<List<ClientCard>> GetForListingAsync(

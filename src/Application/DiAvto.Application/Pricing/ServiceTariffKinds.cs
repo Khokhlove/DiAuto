@@ -13,7 +13,8 @@ public static class ServiceTariffKinds
         ServiceTariffKind.DeliveryToVladivostok,
         ServiceTariffKind.DeliveryFromVladivostok,
         ServiceTariffKind.Inspection,
-        ServiceTariffKind.CustomsClearance
+        ServiceTariffKind.CustomsClearance,
+        ServiceTariffKind.Broker
     ];
 
     public static string Title(ServiceTariffKind kind) => kind switch
@@ -22,6 +23,7 @@ public static class ServiceTariffKinds
         ServiceTariffKind.DeliveryFromVladivostok => "Доставка из Владивостока",
         ServiceTariffKind.Inspection => "Осмотр автомобиля",
         ServiceTariffKind.CustomsClearance => "Растаможка автомобиля",
+        ServiceTariffKind.Broker => "Брокер и лаборатория",
         _ => kind.ToString()
     };
 
@@ -31,6 +33,7 @@ public static class ServiceTariffKinds
         ServiceTariffKind.DeliveryFromVladivostok => "До города клиента",
         ServiceTariffKind.Inspection => "В регионе покупки",
         ServiceTariffKind.CustomsClearance => "Таможенное оформление",
+        ServiceTariffKind.Broker => "Таможенное оформление",
         _ => "Услуга"
     };
 
@@ -40,6 +43,7 @@ public static class ServiceTariffKinds
         ServiceTariffKind.DeliveryFromVladivostok => "Например: Москва",
         ServiceTariffKind.Inspection => "Например: Гуанчжоу",
         ServiceTariffKind.CustomsClearance => "Например: Базовая растаможка",
+        ServiceTariffKind.Broker => "Например: Брокер и лаборатория",
         _ => "Название"
     };
 
@@ -53,8 +57,8 @@ public static class ServiceTariffKinds
             "Укажите регион осмотра. Тариф подбирается по городу автомобиля, если названия совпадают.",
         ServiceTariffKind.CustomsClearance =>
             "Стоимость таможенного оформления. Можно завести один базовый тариф или несколько под разные категории автомобилей.",
+        ServiceTariffKind.Broker =>
+            "Стоимость услуг брокера и лаборатории. Попадает в итоговую стоимость карточки клиента и в расчёт бюджета.",
         _ => string.Empty
     };
 }
-
-

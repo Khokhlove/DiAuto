@@ -3,6 +3,7 @@ global using DiAvto.Application.Catalog;
 global using DiAvto.Application.Formatting;
 global using DiAvto.Application.Pricing;
 global using DiAvto.Application.Search;
+global using DiAvto.ManagerSite.Features.Listings;
 global using DiAvto.ManagerSite.Features.Pricing;
 global using DiAvto.ManagerSite.Features.Search;
 global using DiAvto.Domain;

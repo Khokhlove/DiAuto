@@ -14,6 +14,7 @@ public static class AdminPageAccess
     [
         new("dashboard", "Дашборд"),
         new("searches", "Поиски"),
+        new("catalogtable", "Сводная таблица"),
         new("listings", "Автомобили"),
         new("cards", "Карточки клиента"),
         new("showcase", "Витрина автомобилей"),

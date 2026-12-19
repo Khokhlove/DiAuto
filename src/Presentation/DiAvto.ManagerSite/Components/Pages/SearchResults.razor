@@ -1,6 +1,9 @@
 @page "/search/{PublicId}"
 @attribute [Authorize]
+@rendermode InteractiveServer
+@implements IDisposable
 @inject SearchExecutionService SearchExecutionService
+@inject SearchProgressStore SearchProgressStore
 @inject AppSettingsService AppSettings
 
 <PageTitle>Результаты поиска — DiAvto</PageTitle>
@@ -43,11 +46,19 @@ else
             <div class="results-head">
                 <div>
                     <span class="eyebrow">Результаты поиска</span>
-                    <h1>@_request.BrandName@(string.IsNullOrWhiteSpace(_request.SeriesName) ? "" : $" · {CarSpecTranslator.TranslateSeries(_request.SeriesName)}")</h1>
+                    <h1>@BrandLabel(_request.BrandName)@(string.IsNullOrWhiteSpace(_request.SeriesName) ? "" : $" · {CarSpecTranslator.TranslateSeries(_request.SeriesName)}")</h1>
                     <p>
                         @if (_request.YearFrom is not null || _request.YearTo is not null)
                         {
                             <span>Годы: @(_request.YearFrom?.ToString() ?? "…")–@(_request.YearTo?.ToString() ?? "…")</span>
+                        }
+                        @if (_criteria?.DisplacementFromL is not null || _criteria?.DisplacementToL is not null)
+                        {
+                            <span>Объём: @(_criteria?.DisplacementFromL is null ? "…" : DisplayFormat.Number(_criteria.DisplacementFromL.Value, "0.#"))–@(_criteria?.DisplacementToL is null ? "…" : DisplayFormat.Number(_criteria.DisplacementToL.Value, "0.#")) л</span>
+                        }
+                        @if (_criteria?.PowerHpFrom is not null || _criteria?.PowerHpTo is not null)
+                        {
+                            <span>Мощность: @(_criteria?.PowerHpFrom?.ToString() ?? "…")–@(_criteria?.PowerHpTo?.ToString() ?? "…") л.с.</span>
                         }
                         @if (_request.MileageMaxKm is not null)
                         {
@@ -71,6 +82,8 @@ else
                     <AuthorizeView Roles="Admin">
                         <Authorized>
                             <a class="btn btn-dark-outline" href="/admin/searches/@_request.Id">В кабинете менеджера</a>
+                            <a class="btn btn-outline-secondary" href="/admin/catalog-table?request=@_request.Id">Сводная таблица</a>
+                            <a class="btn btn-outline-secondary" href="/admin/catalog-table/export.xlsx?request=@_request.Id">XLSX подборки</a>
                         </Authorized>
                     </AuthorizeView>
                 </div>
@@ -79,12 +92,12 @@ else
             <div class="results-summary-grid">
                 <div class="summary-item">
                     <span>Найдено</span>
-                    <strong>@_request.ResultCount</strong>
-                    <small>предложений в подборке</small>
+                    <strong>@(_request.Status == SearchStatus.Running ? "…" : _request.ResultCount.ToString())</strong>
+                    <small>@(_request.Status == SearchStatus.Running ? "поиск ещё выполняется" : "предложений в подборке")</small>
                 </div>
                 <div class="summary-item">
                     <span>Разброс цен</span>
-                    <strong>@DisplayFormat.Cny(spread)</strong>
+                    <strong>@(_request.Status == SearchStatus.Running ? "…" : DisplayFormat.Cny(spread))</strong>
                     <small>между крайними предложениями</small>
                 </div>
                 <div class="summary-item">
@@ -109,7 +122,17 @@ else
     }
 
     <div class="container page-pad results-content">
-        @if (_request.Status == SearchStatus.Failed)
+        @if (_request.Status == SearchStatus.Running)
+        {
+            <div class="search-progress-inline" aria-live="polite">
+                <span class="eyebrow">Подождите</span>
+                <h2>Поиск выполняется</h2>
+                <p>Запрашиваем che168, отбираем предложения и загружаем детали. Страница обновится автоматически.</p>
+                <SearchProgressSteps Progress="_progress" FallbackText="Проверяем параметры и готовим запрос…" />
+                <small class="muted">Можно закрыть страницу — поиск продолжится в фоне, результат сохранится в истории.</small>
+            </div>
+        }
+        else if (_request.Status == SearchStatus.Failed)
         {
             <div class="alert alert-danger">
                 <strong>Поиск завершился ошибкой.</strong>
@@ -199,14 +222,81 @@ else
     private SearchCriteria? _criteria;
     private bool _loading = true;
     private bool _showAttribution = true;
+    private SearchProgress? _progress;
+    private CancellationTokenSource? _pollCts;
 
     protected override async Task OnParametersSetAsync()
     {
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
+        _pollCts = new CancellationTokenSource();
+
         _loading = true;
         _request = await SearchExecutionService.GetByPublicIdAsync(PublicId);
         _criteria = SearchCriteriaSerializer.TryDeserialize(_request?.CriteriaJson);
         _showAttribution = await AppSettings.GetBoolAsync("ShowSourceAttribution", true);
+        _progress = SearchProgressStore.Get(PublicId);
         _loading = false;
+
+        if (_request?.Status == SearchStatus.Running)
+        {
+            _ = PollProgressAsync(_pollCts.Token);
+        }
+    }
+
+    private async Task PollProgressAsync(CancellationToken cancellationToken)
+    {
+        var missedProgressChecks = 0;
+
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(800, cancellationToken);
+
+                var progress = SearchProgressStore.Get(PublicId);
+                if (progress is not null)
+                {
+                    missedProgressChecks = 0;
+                    await InvokeAsync(() =>
+                    {
+                        _progress = progress;
+                        StateHasChanged();
+                    });
+
+                    if (progress.Status == SearchStatus.Running)
+                    {
+                        continue;
+                    }
+                }
+                else if (++missedProgressChecks % 4 != 0)
+                {
+                    continue;
+                }
+
+                var request = await SearchExecutionService.GetByPublicIdAsync(PublicId, cancellationToken);
+                await InvokeAsync(() =>
+                {
+                    _request = request;
+                    _criteria = SearchCriteriaSerializer.TryDeserialize(request?.CriteriaJson);
+                    StateHasChanged();
+                });
+
+                if (request?.Status != SearchStatus.Running)
+                {
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
     }
 
     private static string BudgetText(SearchBudgetPlan plan)
@@ -235,7 +325,10 @@ else
             return $"от {Money(from.Value)}";
         }
 
-        return to is not null ? $"до {Money(to.Value)}" : "—";
+        return to is not null ? $"до {Money(to.Value)}" : "-";
     }
-}
 
+    private static string BrandLabel(string? value) => CarSpecTranslator.TranslateBrand(value) is { Length: > 0 } brand
+        ? brand
+        : "Бренд";
+}

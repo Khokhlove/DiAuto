@@ -10,23 +10,21 @@
 <PageTitle>Поиск автомобилей — DiAvto</PageTitle>
 
 <div class="tool-page-shell">
-    <div class="tool-layout">
-        <aside class="tool-left-rail">
-            @if (_quote is not null)
-            {
-                <div class="tool-rate-card">
-                    <span>Юань / Рубль</span>
-                    <strong>1 юань = @DisplayFormat.RubRate(_quote.Rate)</strong>
-                    <small>ЦБ РФ · @DisplayFormat.Date(_quote.EffectiveDate)</small>
-                </div>
-            }
-
-            <BudgetPanel State="_budgetState" />
-        </aside>
-
+    <div class="tool-layout tool-layout-single">
         <div class="tool-main">
             <div class="tool-heading">
-                <h1>Поиск автомобилей</h1>
+                <div class="tool-heading-copy">
+                    <h1>Поиск автомобилей</h1>
+                    <p>Рабочий инструмент менеджера: подбор по источнику, расчёт бюджета и подготовка предложения клиенту.</p>
+                </div>
+                @if (_quote is not null)
+                {
+                    <div class="tool-rate-card tool-rate-card-inline">
+                        <span>Юань / Рубль</span>
+                        <strong>1 юань = @DisplayFormat.RubRate(_quote.Rate)</strong>
+                        <small>ЦБ РФ · @DisplayFormat.Date(_quote.EffectiveDate)</small>
+                    </div>
+                }
             </div>
 
             @if (_loadError is not null)
@@ -76,7 +74,14 @@
             }
             else if (IsReady(_activeSource))
             {
-                <SearchPanel SourceSite="_activeSource" BudgetState="_budgetState" @key="_activeSource.Id" />
+                if (string.Equals(_activeSource.Key, "autolife", StringComparison.OrdinalIgnoreCase))
+                {
+                    <JapanSearchPanel SourceSite="_activeSource" @key="_activeSource.Id" />
+                }
+                else
+                {
+                    <SearchPanel SourceSite="_activeSource" BudgetState="_budgetState" @key="_activeSource.Id" />
+                }
             }
             else
             {
@@ -127,7 +132,7 @@
                         {
                             <a class="recent-item" href="/search/@request.PublicId">
                                 <div class="recent-main">
-                                    <strong>@request.BrandName</strong>
+                                    <strong>@(CarSpecTranslator.TranslateBrand(request.BrandName) is { Length: > 0 } brand ? brand : "Бренд")</strong>
                                     @if (!string.IsNullOrWhiteSpace(request.SeriesName))
                                     {
                                         <span>@CarSpecTranslator.TranslateSeries(request.SeriesName)</span>

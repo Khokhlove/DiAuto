@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
+using DiAvto.Application.Formatting;
+using DiAvto.ManagerSite.Features.Formatting;
 using Microsoft.Extensions.Options;
 
 namespace DiAvto.ManagerSite.Features.Marketplaces.Che168;
@@ -155,6 +157,8 @@ public sealed class Che168ApiClient : IMarketplaceClient
         string externalId,
         CancellationToken cancellationToken = default)
     {
+        var parametersTask = TryGetParametersAsync(externalId, cancellationToken);
+
         using var document = await GetJsonAsync(
             "/apic/v2/car/getcarinfo",
             [
@@ -166,8 +170,105 @@ public sealed class Che168ApiClient : IMarketplaceClient
 
         var result = GetResult(document.RootElement, "getcarinfo");
         var details = ReadDetails(result, externalId);
+        var parameters = await parametersTask;
+        details.PowerHp = parameters.PowerHp;
+        details.DriveType = parameters.Drive;
+        details.BodyStyle = parameters.BodyStyle;
         details.RawJson = document.RootElement.GetRawText();
         return details;
+    }
+
+    public async Task<Che168CarParameters> GetParametersAsync(
+        string externalId,
+        CancellationToken cancellationToken = default)
+    {
+        using var document = await GetJsonAsync(
+            "/api/v1/car/getparamtypeitems",
+            [new KeyValuePair<string, string?>("infoid", externalId)],
+            cancellationToken,
+            useDetailHost: true);
+
+        return ReadParameters(document.RootElement);
+    }
+
+    private async Task<Che168CarParameters> TryGetParametersAsync(string externalId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await GetParametersAsync(externalId, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Не удалось получить параметры автомобиля {ExternalId} с che168.", externalId);
+            return Che168CarParameters.Empty;
+        }
+    }
+
+    private static Che168CarParameters ReadParameters(JsonElement root)
+    {
+        if (!root.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Array)
+        {
+            return Che168CarParameters.Empty;
+        }
+
+        int? powerHp = null;
+        int? kilowatts = null;
+        string? drive = null;
+        string? bodyStyle = null;
+
+        foreach (var section in result.EnumerateArray())
+        {
+            if (!section.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            foreach (var item in data.EnumerateArray())
+            {
+                var name = GetString(item, "name");
+                var content = GetString(item, "content");
+
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(content))
+                {
+                    continue;
+                }
+
+                if (name.Contains("最大马力", StringComparison.Ordinal) ||
+                    name.Contains("马力(Ps)", StringComparison.Ordinal))
+                {
+                    var digits = new string(content.Where(char.IsDigit).ToArray());
+                    if (int.TryParse(digits, out var horsepower) && horsepower > 0)
+                    {
+                        powerHp = horsepower;
+                    }
+                }
+
+                if (name.Contains("最大功率", StringComparison.Ordinal) &&
+                    name.Contains("kW", StringComparison.OrdinalIgnoreCase))
+                {
+                    var digits = new string(content.Where(ch => char.IsDigit(ch) || ch == '.').ToArray());
+                    if (decimal.TryParse(digits, NumberStyles.Number, CultureInfo.InvariantCulture, out var kw) && kw > 0)
+                    {
+                        kilowatts = (int)Math.Round(kw * 1.35962m, MidpointRounding.AwayFromZero);
+                    }
+                }
+
+                if (name.Contains("驱动方式", StringComparison.Ordinal) && string.IsNullOrWhiteSpace(drive))
+                {
+                    drive = content;
+                }
+
+                if (name.Contains("车身结构", StringComparison.Ordinal) && string.IsNullOrWhiteSpace(bodyStyle))
+                {
+                    bodyStyle = content;
+                }
+            }
+        }
+
+        return new Che168CarParameters(
+            powerHp ?? kilowatts,
+            string.IsNullOrWhiteSpace(drive) ? null : CarSpecTranslator.TranslateDrive(drive),
+            string.IsNullOrWhiteSpace(bodyStyle) ? null : CarSpecTranslator.TranslateBodyStyle(bodyStyle));
     }
 
     public async Task<MarketplaceHealth> CheckHealthAsync(CancellationToken cancellationToken = default)
@@ -390,7 +491,8 @@ public sealed class Che168ApiClient : IMarketplaceClient
             DealerId = GetString(car, "dealerid"),
             Displacement = GetString(car, "displacement"),
             EmissionStandard = GetString(car, "environmental"),
-            IsNewEnergy = (GetInt(car, "isnewenergy") ?? 0) == 1
+            IsNewEnergy = (GetInt(car, "isnewenergy") ?? 0) == 1,
+            PowerHp = GetInt(car, "power") ?? GetInt(car, "maxpower") ?? NullIfZero(CarSpecsParser.ParsePowerHp(title))
         };
     }
 
@@ -425,6 +527,7 @@ public sealed class Che168ApiClient : IMarketplaceClient
         }
 
         var photoCount = photos.Count > 0 ? photos.Count : reportedPhotoCount;
+        var dealerId = GetString(car, "dealerid");
 
         return new MarketplaceCarDetails
         {
@@ -452,18 +555,27 @@ public sealed class Che168ApiClient : IMarketplaceClient
             BodyType = GetString(car, "levelname"),
             ImageUrl = mainImage,
             PhotoCount = photoCount,
-            DealerId = GetString(car, "dealerid"),
-            PublicUrl = BuildPublicUrl(externalId),
+            DealerId = dealerId,
+            PublicUrl = BuildPublicUrl(externalId, dealerId),
             Description = GetString(car, "remark") ?? GetString(car, "sellcarcontent"),
             IsNewEnergy = (GetInt(car, "isev") ?? GetInt(car, "isnewenergy") ?? 0) == 1,
+            PowerHp = GetInt(car, "power") ?? GetInt(car, "maxpower") ?? NullIfZero(CarSpecsParser.ParsePowerHp(title)),
             PublishedAtText = GetString(car, "publicdate"),
             Photos = photos
         };
     }
 
-    private string BuildPublicUrl(string externalId)
+    private string BuildPublicUrl(string externalId, string? dealerId)
     {
-        return _options.DetailUrlTemplate.Replace("{infoid}", Uri.EscapeDataString(externalId), StringComparison.Ordinal);
+        var url = ListingUrlBuilder.Build(
+            _options.DetailUrlTemplate,
+            externalId,
+            dealerId,
+            fallbackUrl: null);
+
+        return string.IsNullOrWhiteSpace(url)
+            ? $"https://m.che168.com/cardetail/index?infoid={Uri.EscapeDataString(externalId)}"
+            : url;
     }
 
     private static string? GetString(JsonElement element, string property)
@@ -515,6 +627,8 @@ public sealed class Che168ApiClient : IMarketplaceClient
             : null;
     }
 
+    private static int? NullIfZero(int value) => value > 0 ? value : null;
+
     private static string? NormalizeUrl(string? url)
     {
         if (string.IsNullOrWhiteSpace(url))
@@ -530,5 +644,10 @@ public sealed class Che168ApiClient : IMarketplaceClient
 
         return url;
     }
+}
+
+public sealed record Che168CarParameters(int? PowerHp, string? Drive, string? BodyStyle)
+{
+    public static Che168CarParameters Empty { get; } = new(null, null, null);
 }
 

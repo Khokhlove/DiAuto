@@ -27,6 +27,7 @@ public static class DbSeeder
         await SeedSettingsAsync(db);
         await SeedTariffsAsync(db);
         await LocalizeSeriesNamesAsync(db, logger);
+        await LocalizeListingsAsync(db, logger);
     }
 
     private static async Task SeedRolesAsync(IServiceProvider provider)
@@ -162,18 +163,34 @@ public static class DbSeeder
             }
         }
 
-        if (!await db.SourceSites.AnyAsync(x => x.Key == "source-2"))
+        var autolife = await db.SourceSites.FirstOrDefaultAsync(x => x.Key == "autolife")
+                       ?? await db.SourceSites.FirstOrDefaultAsync(x => x.Key == "source-2");
+
+        if (autolife is null)
         {
             db.SourceSites.Add(new SourceSite
             {
-                Key = "source-2",
-                Name = "Второй сайт",
-                BaseUrl = "",
-                DetailUrlTemplate = null,
-                AttributionText = "Второй источник пока не подключён.",
-                IsEnabled = false,
-                Notes = "Заготовка для второго сайта. Реализуйте IMarketplaceClient, зарегистрируйте его в DI, заполните URL и включите источник."
+                Key = "autolife",
+                Name = "Autolife Japan · японские аукционы",
+                BaseUrl = "https://auc.autolife-auction.ru",
+                DetailUrlTemplate = "https://auc.autolife-auction.ru/aj-{infoid}.htm",
+                AttributionText = "Данные: auc.autolife-auction.ru. Цены аукционных лотов доступны после входа в аккаунт Autolife.",
+                IsEnabled = true,
+                Notes = "Парсер японских аукционов: марки и модели, лоты, год, двигатель, КПП, привод, пробег. Цены — при наличии публичного доступа."
             });
+            changed = true;
+        }
+        else
+        {
+            autolife.Key = "autolife";
+            autolife.Name = "Autolife Japan · японские аукционы";
+            autolife.BaseUrl = "https://auc.autolife-auction.ru";
+            autolife.DetailUrlTemplate = "https://auc.autolife-auction.ru/aj-{infoid}.htm";
+            autolife.AttributionText =
+                "Данные: auc.autolife-auction.ru. Цены аукционных лотов доступны после входа в аккаунт Autolife.";
+            autolife.IsEnabled = true;
+            autolife.Notes =
+                "Парсер японских аукционов: марки и модели, лоты, год, двигатель, КПП, привод, пробег. Цены — при наличии публичного доступа.";
             changed = true;
         }
 
@@ -232,6 +249,22 @@ public static class DbSeeder
                     IsActive = true,
                     SortOrder = 10,
                     Notes = "Заполните стоимость таможенного оформления автомобиля."
+                });
+
+                await db.SaveChangesAsync();
+            }
+
+            if (!await db.ServiceTariffs.AnyAsync(x => x.Kind == ServiceTariffKind.Broker))
+            {
+                db.ServiceTariffs.Add(new ServiceTariff
+                {
+                    Kind = ServiceTariffKind.Broker,
+                    Title = "Брокер и лаборатория",
+                    AmountRub = 140_000m,
+                    IsDefault = true,
+                    IsActive = true,
+                    SortOrder = 10,
+                    Notes = "Стоимость услуг брокера и лаборатории при таможенном оформлении."
                 });
 
                 await db.SaveChangesAsync();
@@ -299,6 +332,16 @@ public static class DbSeeder
                 IsActive = true,
                 SortOrder = 10,
                 Notes = "Заполните стоимость таможенного оформления автомобиля."
+            },
+            new ServiceTariff
+            {
+                Kind = ServiceTariffKind.Broker,
+                Title = "Брокер и лаборатория",
+                AmountRub = 140_000m,
+                IsDefault = true,
+                IsActive = true,
+                SortOrder = 10,
+                Notes = "Стоимость услуг брокера и лаборатории при таможенном оформлении."
             });
 
         await db.SaveChangesAsync();
@@ -326,6 +369,27 @@ public static class DbSeeder
         {
             await db.SaveChangesAsync();
             logger.LogInformation("Локализовано названий моделей: {Count}.", updated);
+        }
+    }
+
+    private static async Task LocalizeListingsAsync(DiAvtoDbContext db, ILogger logger)
+    {
+        var localization = await ListingLocalization.LoadAsync(db);
+        var listings = await db.CarListings.ToListAsync();
+
+        var updated = 0;
+        foreach (var listing in listings)
+        {
+            if (ListingLocalization.Apply(listing, localization))
+            {
+                updated++;
+            }
+        }
+
+        if (updated > 0)
+        {
+            await db.SaveChangesAsync();
+            logger.LogInformation("Локализовано автомобилей: {Count}.", updated);
         }
     }
 }

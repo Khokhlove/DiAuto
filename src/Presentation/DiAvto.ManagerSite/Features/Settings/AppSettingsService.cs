@@ -79,7 +79,7 @@ public sealed class AppSettingsService
         new() { Key = "PriceMarkupPercent", Value = "0", Description = "Наценка к курсу ЦБ при пересчёте цены, %" },
         new() { Key = "ShowSourceAttribution", Value = "true", Description = "Показывать подпись источника под карточками" },
         new() { Key = "SearchResultsPerTier", Value = "3", Description = "Сколько самых дорогих и самых дешёвых авто показывать" },
-        new() { Key = "Che168DetailUrlTemplate", Value = "https://m.che168.com/cardetail/index?infoid={infoid}", Description = "Шаблон ссылки на карточку che168" },
+        new() { Key = "Che168DetailUrlTemplate", Value = "https://www.che168.com/dealer/{dealerid}/{infoid}.html", Description = "Шаблон ссылки на карточку che168" },
         new() { Key = "PublicBaseUrl", Value = "https://diautogo.ru", Description = "Публичный адрес сайта для ссылок клиентам" },
         new() { Key = "ClientCardContactText", Value = "", Description = "Контакты менеджера на карточке клиента" },
         new() { Key = "ClientCardDefaultCountry", Value = "Китай", Description = "Страна нахождения автомобиля в карточке клиента" }

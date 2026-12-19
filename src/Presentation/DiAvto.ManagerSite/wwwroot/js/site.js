@@ -44,111 +44,125 @@
         });
     }
 
-    const lightbox = document.getElementById("carLightbox");
-    const lightboxImage = document.getElementById("lightboxImage");
-    const lightboxCounter = document.getElementById("lightboxCounter");
-    const mainImage = document.getElementById("mainCarImage");
+    let galleryImages = [];
+    let galleryIndex = 0;
 
-    if (lightbox && lightboxImage) {
-        let images = [];
-        let current = 0;
-
-        function collectImages() {
-            const sources = [];
-            document.querySelectorAll(".photo-grid img, .gallery-thumb img").forEach(function (img) {
-                if (img.src && sources.indexOf(img.src) === -1) {
-                    sources.push(img.src);
-                }
-            });
-
-            if (sources.length === 0 && mainImage && mainImage.src) {
-                sources.push(mainImage.src);
+    function collectGalleryImages() {
+        const sources = [];
+        document.querySelectorAll(".photo-grid img, .gallery-thumb img").forEach(function (img) {
+            if (img.src && sources.indexOf(img.src) === -1) {
+                sources.push(img.src);
             }
-
-            return sources;
-        }
-
-        function render() {
-            if (images.length === 0) {
-                return;
-            }
-
-            if (current < 0) current = images.length - 1;
-            if (current >= images.length) current = 0;
-
-            lightboxImage.src = images[current];
-            if (lightboxCounter) {
-                lightboxCounter.textContent = (current + 1) + " / " + images.length;
-            }
-        }
-
-        function open(src) {
-            images = collectImages();
-            const target = src || (mainImage ? mainImage.src : "");
-            current = Math.max(0, images.indexOf(target));
-            render();
-            lightbox.hidden = false;
-            document.body.style.overflow = "hidden";
-        }
-
-        function close() {
-            lightbox.hidden = true;
-            document.body.style.overflow = "";
-        }
-
-        document.querySelectorAll("[data-gallery-open]").forEach(function (button) {
-            button.addEventListener("click", function () {
-                open(button.getAttribute("data-src") || "");
-            });
         });
 
-        document.querySelectorAll("[data-gallery-thumb]").forEach(function (thumb) {
-            thumb.addEventListener("click", function () {
-                if (!mainImage) return;
+        if (sources.length === 0) {
+            const mainImage = document.getElementById("mainCarImage");
+            if (mainImage && mainImage.src) {
+                sources.push(mainImage.src);
+            }
+        }
 
-                const src = thumb.getAttribute("data-src");
-                if (!src) return;
+        return sources;
+    }
 
+    function renderGallery() {
+        const lightbox = document.getElementById("carLightbox");
+        const image = document.getElementById("lightboxImage");
+        const counter = document.getElementById("lightboxCounter");
+        if (!lightbox || !image || galleryImages.length === 0) {
+            return;
+        }
+
+        if (galleryIndex < 0) galleryIndex = galleryImages.length - 1;
+        if (galleryIndex >= galleryImages.length) galleryIndex = 0;
+
+        image.src = galleryImages[galleryIndex];
+        if (counter) {
+            counter.textContent = (galleryIndex + 1) + " / " + galleryImages.length;
+        }
+    }
+
+    function openGallery(src) {
+        const lightbox = document.getElementById("carLightbox");
+        const mainImage = document.getElementById("mainCarImage");
+        if (!lightbox) {
+            return;
+        }
+
+        galleryImages = collectGalleryImages();
+        const target = src || (mainImage ? mainImage.src : "");
+        galleryIndex = Math.max(0, galleryImages.indexOf(target));
+        renderGallery();
+        lightbox.hidden = false;
+        document.body.style.overflow = "hidden";
+    }
+
+    function closeGallery() {
+        const lightbox = document.getElementById("carLightbox");
+        if (lightbox) {
+            lightbox.hidden = true;
+        }
+        document.body.style.overflow = "";
+    }
+
+    // Делегирование нужно, чтобы галерея работала и после Blazor-навигации,
+    // когда элементы страницы заменяются без перезагрузки site.js.
+    document.addEventListener("click", function (event) {
+        const openButton = event.target.closest("[data-gallery-open]");
+        if (openButton) {
+            event.preventDefault();
+            openGallery(openButton.getAttribute("data-src") || "");
+            return;
+        }
+
+        const thumb = event.target.closest("[data-gallery-thumb]");
+        if (thumb) {
+            event.preventDefault();
+            const mainImage = document.getElementById("mainCarImage");
+            const src = thumb.getAttribute("data-src");
+            if (mainImage && src) {
                 mainImage.src = src;
                 document.querySelectorAll("[data-gallery-thumb]").forEach(function (item) {
                     item.classList.remove("active");
                 });
                 thumb.classList.add("active");
-            });
-        });
-
-        lightbox.querySelectorAll("[data-lightbox-close]").forEach(function (button) {
-            button.addEventListener("click", close);
-        });
-
-        lightbox.querySelectorAll("[data-lightbox-prev]").forEach(function (button) {
-            button.addEventListener("click", function () {
-                current--;
-                render();
-            });
-        });
-
-        lightbox.querySelectorAll("[data-lightbox-next]").forEach(function (button) {
-            button.addEventListener("click", function () {
-                current++;
-                render();
-            });
-        });
-
-        lightbox.addEventListener("click", function (event) {
-            if (event.target === lightbox) {
-                close();
             }
-        });
+            return;
+        }
 
-        document.addEventListener("keydown", function (event) {
-            if (lightbox.hidden) return;
+        if (event.target.closest("[data-lightbox-close]")) {
+            closeGallery();
+            return;
+        }
 
-            if (event.key === "Escape") close();
-            if (event.key === "ArrowLeft") { current--; render(); }
-            if (event.key === "ArrowRight") { current++; render(); }
-        });
-    }
+        if (event.target.closest("[data-lightbox-prev]")) {
+            galleryIndex--;
+            renderGallery();
+            return;
+        }
+
+        if (event.target.closest("[data-lightbox-next]")) {
+            galleryIndex++;
+            renderGallery();
+            return;
+        }
+
+        const lightbox = document.getElementById("carLightbox");
+        if (lightbox && event.target === lightbox) {
+            closeGallery();
+        }
+    });
+
+    document.addEventListener("keydown", function (event) {
+        const lightbox = document.getElementById("carLightbox");
+        if (!lightbox || lightbox.hidden) {
+            return;
+        }
+
+        if (event.key === "Escape") closeGallery();
+        if (event.key === "ArrowLeft") { galleryIndex--; renderGallery(); }
+        if (event.key === "ArrowRight") { galleryIndex++; renderGallery(); }
+    });
 
     document.querySelectorAll(".alert-success").forEach(function (alert) {
         window.setTimeout(function () {

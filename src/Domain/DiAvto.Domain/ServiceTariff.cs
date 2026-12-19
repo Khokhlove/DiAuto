@@ -12,7 +12,10 @@ public enum ServiceTariffKind
     Inspection = 2,
 
     /// <summary>Таможенное оформление (растаможка) автомобиля.</summary>
-    CustomsClearance = 3
+    CustomsClearance = 3,
+
+    /// <summary>Услуги брокера и лаборатории при таможенном оформлении.</summary>
+    Broker = 4
 }
 
 public class ServiceTariff

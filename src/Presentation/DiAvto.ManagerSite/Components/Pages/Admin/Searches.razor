@@ -40,7 +40,7 @@
     else
     {
         <div class="table-wrap">
-            <table class="data-table data-table-wide">
+            <table class="data-table table-cards data-table-wide">
                 <thead>
                     <tr>
                         <th>Запрос</th>
@@ -56,32 +56,36 @@
                     @foreach (var item in _items)
                     {
                         <tr>
-                            <td>
-                                <a class="table-title" href="/admin/searches/@item.Id">@item.BrandName</a>
-                                @if (!string.IsNullOrWhiteSpace(item.SeriesName))
-                                {
-                                    <small class="muted">@CarSpecTranslator.TranslateSeries(item.SeriesName)</small>
-                                }
-                                <small class="muted mono">@item.PublicId</small>
+                            <td data-label="Запрос">
+                                <div>
+                                    <a class="table-title" href="/admin/searches/@item.Id">@BrandLabel(item.BrandName)</a>
+                                    @if (!string.IsNullOrWhiteSpace(item.SeriesName))
+                                    {
+                                        <small class="muted">@CarSpecTranslator.TranslateSeries(item.SeriesName)</small>
+                                    }
+                                    <small class="muted mono">@item.PublicId</small>
+                                </div>
                             </td>
-                            <td class="muted">
-                                @if (item.YearFrom is not null || item.YearTo is not null)
-                                {
-                                    <span>@(item.YearFrom?.ToString() ?? "…")–@(item.YearTo?.ToString() ?? "…")</span>
-                                }
-                                @if (item.PriceFromCny is not null || item.PriceToCny is not null)
-                                {
-                                    <span> · @DisplayFormat.PriceRange(item.PriceFromCny, item.PriceToCny)</span>
-                                }
-                                @if (item.MileageMaxKm is not null)
-                                {
-                                    <span> · до @DisplayFormat.Mileage(item.MileageMaxKm)</span>
-                                }
+                            <td class="muted" data-label="Фильтры">
+                                <div>
+                                    @if (item.YearFrom is not null || item.YearTo is not null)
+                                    {
+                                        <span>@(item.YearFrom?.ToString() ?? "…")–@(item.YearTo?.ToString() ?? "…")</span>
+                                    }
+                                    @if (item.PriceFromCny is not null || item.PriceToCny is not null)
+                                    {
+                                        <span> · @DisplayFormat.PriceRange(item.PriceFromCny, item.PriceToCny)</span>
+                                    }
+                                    @if (item.MileageMaxKm is not null)
+                                    {
+                                        <span> · до @DisplayFormat.Mileage(item.MileageMaxKm)</span>
+                                    }
+                                </div>
                             </td>
-                            <td><StatusBadge Status="item.Status" /></td>
-                            <td>@item.ResultCount</td>
-                            <td class="muted">@DisplayFormat.RubRate(item.ExchangeRate)</td>
-                            <td class="muted">@DisplayFormat.Date(item.CreatedAt)</td>
+                            <td data-label="Статус"><StatusBadge Status="item.Status" /></td>
+                            <td data-label="Результатов">@item.ResultCount</td>
+                            <td class="muted" data-label="Курс">@DisplayFormat.RubRate(item.ExchangeRate)</td>
+                            <td class="muted" data-label="Создан">@DisplayFormat.Date(item.CreatedAt)</td>
                             <td class="table-actions">
                                 <a href="/admin/searches/@item.Id">Детали</a>
                                 <a href="/search/@item.PublicId" target="_blank">Открыть ↗</a>
@@ -190,5 +194,8 @@
             await ApplyFiltersAsync();
         }
     }
-}
 
+    private static string BrandLabel(string? value) => CarSpecTranslator.TranslateBrand(value) is { Length: > 0 } brand
+        ? brand
+        : "Бренд";
+}

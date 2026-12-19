@@ -112,7 +112,7 @@
                                          onerror="this.onerror=null;this.src='/img/car-placeholder.svg';" />
                                     <div>
                                         <a class="table-title" href="/admin/listings/@card.CarListingId">@CardTitle(card)</a>
-                                        <small class="muted mono">/card/@card.PublicId</small>
+                                        <small class="muted mono">@CardPath(card)</small>
                                     </div>
                                 </div>
                             </td>
@@ -234,7 +234,7 @@
             var next = !card.IsActive;
             await CardService.SetActiveAsync(card.Id, next);
             await Audit.LogAsync("cards.toggle",
-                $"Карточка /card/{card.PublicId}: {(next ? "включена" : "отключена")}.");
+                $"Карточка {CardPath(card)}: {(next ? "включена" : "отключена")}.");
             _message = next ? "Карточка включена." : "Карточка отключена. Ссылка перестанет открываться у клиента.";
             await LoadAsync();
         }
@@ -250,7 +250,19 @@
             ? "https://diautogo.ru"
             : _publicBaseUrl;
 
-        return $"{baseUrl.TrimEnd('/')}/card/{card.PublicId}";
+        return ClientCardUrlBuilder.Build(
+            baseUrl,
+            card.PublicId,
+            card.CarListing?.BrandName,
+            card.CarListing?.SeriesName);
+    }
+
+    private string CardPath(ClientCard card)
+    {
+        return ClientCardUrlBuilder.BuildPath(
+            card.PublicId,
+            card.CarListing?.BrandName,
+            card.CarListing?.SeriesName);
     }
 
     private static string CardTitle(ClientCard card)

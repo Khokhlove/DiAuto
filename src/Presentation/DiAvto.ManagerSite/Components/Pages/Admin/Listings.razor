@@ -1,6 +1,7 @@
 @page "/admin/listings"
 @attribute [Authorize(Policy = "AdminPage.listings")]
 @rendermode InteractiveServer
+@using DiAvto.ManagerSite.Features.Listings
 @inject DiAvtoDbContext Db
 @inject ListingService ListingService
 
@@ -36,7 +37,7 @@
     else
     {
         <div class="table-wrap">
-            <table class="data-table data-table-wide">
+            <table class="data-table table-cards data-table-wide">
                 <thead>
                     <tr>
                         <th>Автомобиль</th>
@@ -52,8 +53,9 @@
                 <tbody>
                     @foreach (var car in _items)
                     {
+                        var sourceUrl = ListingUrlBuilder.Build(car);
                         <tr>
-                            <td>
+                            <td data-label="Автомобиль">
                                 <div class="listing-cell">
                                     <img src="@CarImage(car)" alt="" loading="lazy" referrerpolicy="no-referrer"
                                          onerror="this.onerror=null;this.src='/img/car-placeholder.svg';" />
@@ -63,17 +65,17 @@
                                     </div>
                                 </div>
                             </td>
-                            <td class="muted">@car.SourceSite.Name</td>
-                            <td>@(car.Year?.ToString() ?? "—")</td>
-                            <td>@DisplayFormat.MileageShort(car.MileageKm)</td>
-                            <td>@(string.IsNullOrWhiteSpace(car.CityName) ? "—" : CarSpecTranslator.Translate(car.CityName))</td>
-                            <td><strong>@DisplayFormat.Cny(car.PriceCny)</strong></td>
-                            <td class="muted">@DisplayFormat.Date(car.LastFetchedAt)</td>
+                            <td class="muted" data-label="Источник">@car.SourceSite.Name</td>
+                            <td data-label="Год">@(car.Year?.ToString() ?? "-")</td>
+                            <td data-label="Пробег">@DisplayFormat.MileageShort(car.MileageKm)</td>
+                            <td data-label="Город">@(string.IsNullOrWhiteSpace(car.CityName) ? "-" : CarSpecTranslator.Translate(car.CityName))</td>
+                            <td data-label="Цена"><strong>@DisplayFormat.Cny(car.PriceCny)</strong></td>
+                            <td class="muted" data-label="Обновлено">@DisplayFormat.Date(car.LastFetchedAt)</td>
                             <td class="table-actions">
                                 <a href="/admin/listings/@car.Id">Детали</a>
-                                @if (!string.IsNullOrWhiteSpace(car.PublicUrl))
+                                @if (!string.IsNullOrWhiteSpace(sourceUrl))
                                 {
-                                    <a href="@car.PublicUrl" target="_blank">Источник ↗</a>
+                                    <a href="@sourceUrl" target="_blank">Источник ↗</a>
                                 }
                             </td>
                         </tr>

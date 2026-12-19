@@ -1,11 +1,16 @@
 @inject CatalogService CatalogService
 @inject SearchExecutionService SearchExecutionService
+@inject SearchJobQueue SearchJobQueue
+@inject SearchProgressStore SearchProgressStore
 @inject NavigationManager NavigationManager
+@implements IDisposable
 
 <div class="search-panel" id="search">
     <div class="search-panel-head">
         <div>
+            <span class="eyebrow">Подбор автомобиля</span>
             <h2>Поиск по источнику</h2>
+            <p>Выберите марку и параметры — покажем предложения и посчитаем бюджет под ключ.</p>
         </div>
         <div class="source-pill">
             <span class="source-pill-dot"></span>
@@ -22,165 +27,219 @@
     }
 
     <EditForm Model="_model" OnSubmit="RunSearchAsync">
-        <div class="search-grid">
-            <div class="form-field span-2">
-                <label for="brandSelect">Марка <span class="required">*</span></label>
-                <div class="select-wrap">
-                    <select id="brandSelect" class="form-select" @bind="_model.BrandId" @bind:after="OnBrandChangedAsync">
-                        <option value="0">@(_brandsLoading ? "Загружаем марки…" : "Выберите марку")</option>
+        <section class="search-section">
+            <div class="search-section-head">
+                <span class="search-step">01</span>
+                <div>
+                    <h3>Автомобиль</h3>
+                    <p>Марка и модель</p>
+                </div>
+            </div>
+
+            <div class="search-form-grid search-form-grid-2">
+                <div class="form-field">
+                    <label for="brandInput">Марка <span class="required">*</span></label>
+                    <input id="brandInput" class="form-control" list="brandOptions"
+                           placeholder="@(_brandsLoading ? "Загружаем марки…" : "Начните вводить марку")"
+                           @bind="_brandText" @bind:event="oninput" @bind:after="OnBrandTextChangedAsync"
+                           disabled="@_brandsLoading" autocomplete="off" spellcheck="false" />
+                    <datalist id="brandOptions">
                         @foreach (var brand in _brands)
                         {
-                            <option value="@brand.Id">@brand.DisplayName</option>
+                            <option value="@BrandLabel(brand)"></option>
                         }
-                    </select>
+                    </datalist>
                 </div>
-            </div>
 
-            <div class="form-field span-2">
-                <label for="seriesSelect">Модель</label>
-                <div class="select-wrap">
-                    <select id="seriesSelect" class="form-select" @bind="_model.SeriesId" disabled="@(_model.BrandId == 0 || _seriesLoading)">
-                        <option value="">@(_seriesLoading ? "Загружаем модели…" : "Все модели")</option>
-                        @foreach (var series in _series)
+                <div class="form-field">
+                    <label for="seriesInput">Модель</label>
+                    <input id="seriesInput" class="form-control" list="seriesOptions"
+                           placeholder="@(_model.BrandId == 0 ? "Сначала выберите марку" : _seriesLoading ? "Загружаем модели…" : "Начните вводить модель")"
+                           @bind="_seriesText" @bind:event="oninput" @bind:after="OnSeriesTextChanged"
+                           disabled="@(_model.BrandId == 0 || _seriesLoading)" autocomplete="off" spellcheck="false" />
+                    <datalist id="seriesOptions">
+                        @foreach (var option in SeriesOptions)
                         {
-                            <option value="@series.Id">@SeriesLabel(series)</option>
+                            <option value="@option.Label"></option>
                         }
-                    </select>
+                    </datalist>
                 </div>
             </div>
+        </section>
 
-            <div class="form-field span-2">
-                <label>Год выпуска</label>
-                <YearRangeSlider Min="1990" Max="@DateTime.Now.Year"
-                                 @bind-From="_yearFrom" @bind-To="_yearTo" />
+        <section class="search-section">
+            <div class="search-section-head">
+                <span class="search-step">02</span>
+                <div>
+                    <h3>Параметры</h3>
+                    <p>Год, объём, мощность и пробег</p>
+                </div>
+                <button type="button" class="btn btn-sm btn-advanced" @onclick="ToggleParameters">
+                    @(_showParameters ? "Свернуть" : "Показать")
+                </button>
             </div>
 
-            <div class="form-field">
-                <label for="mileageMax">Пробег до, км</label>
-                <input id="mileageMax" type="number" class="form-control" min="0" step="1"
-                       placeholder="100000" @bind="_model.MileageMaxKm" />
+            @if (_showParameters)
+            {
+                <div class="search-form-grid search-form-grid-2">
+                    <div class="form-field">
+                        <label>Год выпуска</label>
+                        <YearRangeSlider Min="1990" Max="@DateTime.Now.Year"
+                                         @bind-From="_yearFrom" @bind-To="_yearTo"
+                                         @bind-From:after="SyncBudgetFromFilters" @bind-To:after="SyncBudgetFromFilters" />
+                    </div>
+
+                    <div class="form-field">
+                        <label>Объём двигателя, л</label>
+                        <DecimalRangeSlider Min="0" Max="6" Step="0.1m" Decimals="1" Unit=" л"
+                                            @bind-From="_displacementFrom" @bind-To="_displacementTo"
+                                            @bind-From:after="SyncBudgetFromFilters" @bind-To:after="SyncBudgetFromFilters" />
+                    </div>
+
+                    <div class="form-field">
+                        <label>Мощность, л.с.</label>
+                        <DecimalRangeSlider Min="0" Max="1000" Step="10" Decimals="0" Unit=" л.с."
+                                            @bind-From="_powerFrom" @bind-To="_powerTo"
+                                            @bind-From:after="SyncBudgetFromFilters" @bind-To:after="SyncBudgetFromFilters" />
+                    </div>
+
+                    <div class="form-field">
+                        <label for="mileageMax">Пробег до, км</label>
+                        <input id="mileageMax" type="number" class="form-control" min="0" step="1"
+                               placeholder="100000" @bind="_model.MileageMaxKm" />
+                    </div>
+                </div>
+            }
+        </section>
+
+        <section class="search-section search-section-advanced">
+            <div class="search-section-head">
+                <span class="search-step">03</span>
+                <div>
+                    <h3>Дополнительно</h3>
+                    <p>КПП, топливо, привод, кузов и класс</p>
+                </div>
+                <button type="button" class="btn btn-sm btn-advanced" @onclick="ToggleAdvanced">
+                    @(_showAdvanced ? "Свернуть" : "Показать")
+                </button>
             </div>
 
             @if (_showAdvanced)
             {
-                <div class="form-field">
-                    <label for="displacementFrom">Объём от, л</label>
-                    <input id="displacementFrom" type="number" class="form-control" min="0" step="0.1"
-                           placeholder="1.5" @bind="_model.DisplacementFromL" />
-                </div>
+                <div class="search-form-grid search-form-grid-3">
+                    <div class="form-field">
+                        <label for="gearbox">КПП</label>
+                        <select id="gearbox" class="form-select" @bind="_model.Gearbox">
+                            <option value="0">Любая</option>
+                            <option value="1">Механика</option>
+                            <option value="2">Автомат</option>
+                        </select>
+                    </div>
 
-                <div class="form-field">
-                    <label for="displacementTo">Объём до, л</label>
-                    <input id="displacementTo" type="number" class="form-control" min="0" step="0.1"
-                           placeholder="2.0" @bind="_model.DisplacementToL" />
-                </div>
+                    <div class="form-field">
+                        <label for="fuelType">Топливо</label>
+                        <select id="fuelType" class="form-select" @bind="_model.FuelType">
+                            <option value="0">Любое</option>
+                            <option value="1">Бензин</option>
+                            <option value="2">Дизель</option>
+                            <option value="3">Гибрид</option>
+                            <option value="5">Подключаемый гибрид</option>
+                            <option value="6">Гибрид с увеличенным запасом</option>
+                            <option value="7">Электро</option>
+                        </select>
+                    </div>
 
-                <div class="form-field">
-                    <label for="gearbox">КПП</label>
-                    <select id="gearbox" class="form-select" @bind="_model.Gearbox">
-                        <option value="0">Любая</option>
-                        <option value="1">Механика</option>
-                        <option value="2">Автомат</option>
-                    </select>
-                </div>
+                    <div class="form-field">
+                        <label for="powertrain">Привод</label>
+                        <select id="powertrain" class="form-select" @bind="_model.Powertrain">
+                            <option value="0">Любой</option>
+                            <option value="1">Передний</option>
+                            <option value="2">Задний</option>
+                            <option value="3">Полный</option>
+                        </select>
+                    </div>
 
-                <div class="form-field">
-                    <label for="fuelType">Топливо</label>
-                    <select id="fuelType" class="form-select" @bind="_model.FuelType">
-                        <option value="0">Любое</option>
-                        <option value="1">Бензин</option>
-                        <option value="2">Дизель</option>
-                        <option value="3">Гибрид</option>
-                        <option value="5">Подключаемый гибрид</option>
-                        <option value="6">Гибрид с увеличенным запасом</option>
-                        <option value="7">Электро</option>
-                    </select>
-                </div>
+                    <div class="form-field">
+                        <label for="structure">Кузов</label>
+                        <select id="structure" class="form-select" @bind="_model.Structure">
+                            <option value="0">Любой</option>
+                            <option value="2">Седан</option>
+                            <option value="1">Хэтчбек</option>
+                            <option value="3">Лифтбек</option>
+                            <option value="4">Универсал</option>
+                            <option value="5">Кабриолет (жёсткий)</option>
+                            <option value="6">Кабриолет (мягкий)</option>
+                            <option value="7">Купе / спорткар</option>
+                            <option value="8">Автобус</option>
+                            <option value="9">Грузовик</option>
+                        </select>
+                    </div>
 
-                <div class="form-field">
-                    <label for="powertrain">Привод</label>
-                    <select id="powertrain" class="form-select" @bind="_model.Powertrain">
-                        <option value="0">Любой</option>
-                        <option value="1">Передний</option>
-                        <option value="2">Задний</option>
-                        <option value="3">Полный</option>
-                    </select>
-                </div>
+                    <div class="form-field">
+                        <label for="categoryId">Класс</label>
+                        <select id="categoryId" class="form-select" @bind="_model.CategoryId">
+                            <option value="0">Любой</option>
+                            <option value="1">Мини-класс</option>
+                            <option value="2">Малый класс</option>
+                            <option value="3">Компактный класс</option>
+                            <option value="4">Средний класс</option>
+                            <option value="5">Бизнес-класс</option>
+                            <option value="6">Большой класс</option>
+                            <option value="17">Компактный SUV</option>
+                            <option value="18">Средний SUV</option>
+                            <option value="19">Бизнес SUV</option>
+                            <option value="20">Большой SUV</option>
+                            <option value="8">MPV / минивэн</option>
+                            <option value="7">Спорткар</option>
+                            <option value="14">Пикап</option>
+                        </select>
+                    </div>
 
-                <div class="form-field">
-                    <label for="structure">Кузов</label>
-                    <select id="structure" class="form-select" @bind="_model.Structure">
-                        <option value="0">Любой</option>
-                        <option value="2">Седан</option>
-                        <option value="1">Хэтчбек</option>
-                        <option value="3">Лифтбек</option>
-                        <option value="4">Универсал</option>
-                        <option value="5">Кабриолет (жёсткий)</option>
-                        <option value="6">Кабриолет (мягкий)</option>
-                        <option value="7">Купе / спорткар</option>
-                        <option value="8">Автобус</option>
-                        <option value="9">Грузовик</option>
-                    </select>
-                </div>
+                    <div class="form-field">
+                        <label for="environmental">Экокласс</label>
+                        <select id="environmental" class="form-select" @bind="_model.Environmental">
+                            <option value="0">Любой</option>
+                            <option value="6">Китай-6</option>
+                            <option value="5">Китай-5</option>
+                            <option value="4">Китай-4</option>
+                            <option value="3">Китай-3</option>
+                            <option value="2">Китай-2</option>
+                            <option value="106">Евро-6</option>
+                            <option value="105">Евро-5</option>
+                            <option value="104">Евро-4</option>
+                            <option value="103">Евро-3</option>
+                            <option value="102">Евро-2</option>
+                        </select>
+                    </div>
 
-                <div class="form-field">
-                    <label for="categoryId">Класс</label>
-                    <select id="categoryId" class="form-select" @bind="_model.CategoryId">
-                        <option value="0">Любой</option>
-                        <option value="1">Мини-класс</option>
-                        <option value="2">Малый класс</option>
-                        <option value="3">Компактный класс</option>
-                        <option value="4">Средний класс</option>
-                        <option value="5">Бизнес-класс</option>
-                        <option value="6">Большой класс</option>
-                        <option value="17">Компактный SUV</option>
-                        <option value="18">Средний SUV</option>
-                        <option value="19">Бизнес SUV</option>
-                        <option value="20">Большой SUV</option>
-                        <option value="8">MPV / минивэн</option>
-                        <option value="7">Спорткар</option>
-                        <option value="14">Пикап</option>
-                    </select>
-                </div>
-
-                <div class="form-field">
-                    <label for="environmental">Экокласс</label>
-                    <select id="environmental" class="form-select" @bind="_model.Environmental">
-                        <option value="0">Любой</option>
-                        <option value="6">Китай-6</option>
-                        <option value="5">Китай-5</option>
-                        <option value="4">Китай-4</option>
-                        <option value="3">Китай-3</option>
-                        <option value="2">Китай-2</option>
-                        <option value="106">Евро-6</option>
-                        <option value="105">Евро-5</option>
-                        <option value="104">Евро-4</option>
-                        <option value="103">Евро-3</option>
-                        <option value="102">Евро-2</option>
-                    </select>
-                </div>
-
-                <div class="form-field">
-                    <label for="seats">Мест</label>
-                    <select id="seats" class="form-select" @bind="_model.Seats">
-                        <option value="0">Любое</option>
-                        <option value="2">2</option>
-                        <option value="4">4</option>
-                        <option value="5">5</option>
-                        <option value="6">6</option>
-                        <option value="7">7</option>
-                        <option value="99">7+</option>
-                    </select>
+                    <div class="form-field">
+                        <label for="seats">Мест</label>
+                        <select id="seats" class="form-select" @bind="_model.Seats">
+                            <option value="0">Любое</option>
+                            <option value="2">2</option>
+                            <option value="4">4</option>
+                            <option value="5">5</option>
+                            <option value="6">6</option>
+                            <option value="7">7</option>
+                            <option value="99">7+</option>
+                        </select>
+                    </div>
                 </div>
             }
-        </div>
+        </section>
+
+        <section class="search-section search-section-budget">
+            <div class="search-section-head">
+                <span class="search-step">04</span>
+                <div>
+                    <h3>Бюджет и расходы</h3>
+                    <p>Считается по параметрам выше</p>
+                </div>
+            </div>
+            <BudgetPanel State="BudgetState" Embedded="true" />
+        </section>
 
         <div class="search-actions">
-            <button type="button" class="btn btn-sm btn-advanced" @onclick="ToggleAdvanced"
-                    title="Объём, КПП, топливо, привод, кузов, класс, экокласс, места">
-                @(_showAdvanced ? "Скрыть дополнительные фильтры" : "Дополнительные фильтры")
-            </button>
-
             <button type="submit" class="btn btn-primary btn-search" disabled="@_busy">
                 @if (_busy)
                 {
@@ -221,12 +280,8 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>
                 </div>
                 <h3>Собираем предложения</h3>
-                <p>Запрашиваем che168, отбираем крайние цены и загружаем фотографии. Обычно это занимает 10–30 секунд.</p>
-                <div class="progress-steps">
-                    <span class="active">Поиск по каталогу</span>
-                    <span>Отбор 3 + 3</span>
-                    <span>Детали и фото</span>
-                </div>
+                <p>Поиск идёт в фоне: можно закрыть страницу — результат сохранится в истории.</p>
+                <SearchProgressSteps Progress="_progress" FallbackText="Проверяем параметры и готовим запрос…" />
             </div>
         </div>
     }
@@ -242,17 +297,38 @@
     private readonly SearchFormModel _model = new();
     private List<Brand> _brands = [];
     private List<CarSeries> _series = [];
+    private List<int> _selectedSeriesIds = [];
+    private string _brandText = "";
+    private string _seriesText = "";
     private bool _brandsLoading = true;
     private bool _seriesLoading;
     private bool _busy;
+    private bool _showParameters;
     private bool _showAdvanced;
     private int _yearFrom = 2015;
     private int _yearTo = DateTime.Now.Year;
+    private decimal _displacementFrom;
+    private decimal _displacementTo = 6m;
+    private decimal _powerFrom;
+    private decimal _powerTo = 1000m;
+    private SearchProgress? _progress;
+    private CancellationTokenSource? _searchCts;
     private string? _error;
     private string? _loadError;
 
+    private IReadOnlyList<SeriesOption> SeriesOptions =>
+        _series
+            .GroupBy(SeriesLabel, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new SeriesOption(
+                group.First().Id,
+                group.Key,
+                group.Select(x => x.Id).ToList()))
+            .OrderBy(x => x.Label)
+            .ToList();
+
     protected override async Task OnInitializedAsync()
     {
+        SyncBudgetFromFilters();
         await LoadBrandsAsync();
     }
 
@@ -277,10 +353,45 @@
         }
     }
 
+    private async Task OnBrandTextChangedAsync()
+    {
+        var text = _brandText.Trim();
+        var brand = _brands.FirstOrDefault(x =>
+            string.Equals(BrandLabel(x), text, StringComparison.OrdinalIgnoreCase));
+        var nextId = brand?.Id ?? 0;
+
+        if (_model.BrandId == nextId)
+        {
+            return;
+        }
+
+        _model.BrandId = nextId;
+        await OnBrandChangedAsync();
+    }
+
+    private void OnSeriesTextChanged()
+    {
+        var text = _seriesText.Trim();
+        if (text.Length == 0)
+        {
+            _model.SeriesId = null;
+            _selectedSeriesIds = [];
+            return;
+        }
+
+        var option = SeriesOptions.FirstOrDefault(x =>
+            string.Equals(x.Label, text, StringComparison.OrdinalIgnoreCase));
+
+        _model.SeriesId = option?.Id;
+        _selectedSeriesIds = option?.Ids.ToList() ?? [];
+    }
+
     private async Task OnBrandChangedAsync()
     {
         _model.SeriesId = null;
+        _selectedSeriesIds = [];
         _series = [];
+        _seriesText = "";
         _error = null;
 
         if (_model.BrandId <= 0)
@@ -310,18 +421,35 @@
     {
         _error = null;
 
+        if (_model.BrandId <= 0)
+        {
+            _error = "Выберите марку из списка.";
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_seriesText) && _model.SeriesId is null)
+        {
+            _error = "Выберите модель из списка или очистите поле.";
+            return;
+        }
+
+        SyncBudgetFromFilters();
+
         var criteria = new SearchCriteria
         {
             BrandId = _model.BrandId,
             SeriesId = _model.SeriesId,
+            SeriesIds = _selectedSeriesIds,
             YearFrom = _yearFrom,
             YearTo = _yearTo,
             PriceFrom = BudgetState.PriceFrom,
             PriceTo = BudgetState.PriceTo,
             PriceCurrency = BudgetState.Currency,
             MileageMaxKm = _model.MileageMaxKm,
-            DisplacementFromL = _model.DisplacementFromL,
-            DisplacementToL = _model.DisplacementToL,
+            DisplacementFromL = _displacementFrom > 0m ? _displacementFrom : null,
+            DisplacementToL = _displacementTo < 6m ? _displacementTo : null,
+            PowerHpFrom = _powerFrom > 0m ? (int)_powerFrom : null,
+            PowerHpTo = _powerTo < 1000m ? (int)_powerTo : null,
             Gearbox = _model.Gearbox > 0 ? _model.Gearbox : null,
             FuelType = _model.FuelType > 0 ? _model.FuelType : null,
             Powertrain = _model.Powertrain > 0 ? _model.Powertrain : null,
@@ -359,12 +487,46 @@
         }
 
         _busy = true;
+        _error = null;
+        _progress = null;
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        _searchCts = new CancellationTokenSource();
+        var cancellationToken = _searchCts.Token;
         StateHasChanged();
 
         try
         {
-            var request = await SearchExecutionService.ExecuteAsync(criteria);
+            var request = await SearchExecutionService.PrepareAsync(criteria, cancellationToken);
+            _progress = SearchProgressStore.Get(request.PublicId);
+
+            await SearchJobQueue.EnqueueAsync(new SearchJob(request.PublicId), cancellationToken);
+
+            var deadline = DateTime.UtcNow.AddMinutes(10);
+            while (DateTime.UtcNow < deadline)
+            {
+                var progress = SearchProgressStore.Get(request.PublicId);
+                if (progress is not null)
+                {
+                    _progress = progress;
+                    StateHasChanged();
+                }
+
+                if (progress?.Status is SearchStatus.Completed or SearchStatus.Failed)
+                {
+                    break;
+                }
+
+                await Task.Delay(700, cancellationToken);
+            }
+
+            _busy = false;
+            StateHasChanged();
             NavigationManager.NavigateTo($"/search/{request.PublicId}");
+        }
+        catch (OperationCanceledException)
+        {
+            _busy = false;
         }
         catch (Exception ex)
         {
@@ -374,27 +536,56 @@
         }
     }
 
+    private void SyncBudgetFromFilters()
+    {
+        BudgetState.EngineCc = _displacementTo < 6m
+            ? (int)Math.Round(_displacementTo * 1000m)
+            : 2000;
+        BudgetState.PowerHp = _powerTo < 1000m ? (int)_powerTo : 150;
+        BudgetState.VehicleYear = _yearTo;
+    }
+
     private string SeriesLabel(CarSeries series)
     {
         if (!string.IsNullOrWhiteSpace(series.NameRu))
         {
-            return series.NameRu;
+            var nameRu = CarSpecTranslator.NormalizeSeriesSuffixes(series.NameRu);
+            if (!CarSpecTranslator.IsMeaninglessSeriesLabel(nameRu))
+            {
+                return nameRu;
+            }
         }
 
-        var name = series.Name;
-        var brand = _brands.FirstOrDefault(x => x.Id == series.BrandId);
-
-        if (brand is not null && name.StartsWith(brand.Name, StringComparison.Ordinal))
+        var translated = CarSpecTranslator.TranslateSeries(
+            series.Name,
+            _brands.FirstOrDefault(x => x.Id == series.BrandId)?.Name);
+        if (!string.IsNullOrWhiteSpace(translated))
         {
-            name = name[brand.Name.Length..].Trim();
+            return translated;
         }
 
         if (!string.IsNullOrWhiteSpace(series.Pinyin))
         {
-            return $"{name} ({series.Pinyin})";
+            return series.Pinyin;
         }
 
-        return string.IsNullOrWhiteSpace(name) ? series.DisplayName : name;
+        return $"Модель #{series.Id}";
+    }
+
+    private static string BrandLabel(Brand brand)
+    {
+        if (!string.IsNullOrWhiteSpace(brand.NameRu))
+        {
+            return brand.NameRu;
+        }
+
+        var translated = CarSpecTranslator.TranslateBrand(brand.Name);
+        if (!string.IsNullOrWhiteSpace(translated))
+        {
+            return translated;
+        }
+
+        return string.IsNullOrWhiteSpace(brand.NameLatin) ? "Бренд" : brand.NameLatin;
     }
 
     private static int? IdOrNull(int id) => id > 0 ? id : null;
@@ -404,13 +595,16 @@
         _showAdvanced = !_showAdvanced;
     }
 
+    private void ToggleParameters()
+    {
+        _showParameters = !_showParameters;
+    }
+
     private sealed class SearchFormModel
     {
         public int BrandId { get; set; }
         public int? SeriesId { get; set; }
         public int? MileageMaxKm { get; set; }
-        public decimal? DisplacementFromL { get; set; }
-        public decimal? DisplacementToL { get; set; }
         public int Gearbox { get; set; }
         public int FuelType { get; set; }
         public int Powertrain { get; set; }
@@ -419,5 +613,12 @@
         public int Environmental { get; set; }
         public int Seats { get; set; }
     }
-}
 
+    private sealed record SeriesOption(int Id, string Label, IReadOnlyList<int> Ids);
+
+    public void Dispose()
+    {
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+    }
+}

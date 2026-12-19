@@ -2,9 +2,12 @@ using System.Collections.Concurrent;
 using DiAvto.ManagerSite.Data;
 using DiAvto.Domain;
 using DiAvto.ManagerSite.Features.Currency;
+using DiAvto.ManagerSite.Features.CatalogTable;
 using DiAvto.ManagerSite.Features.Listings;
 using DiAvto.ManagerSite.Features.Marketplaces;
+using DiAvto.Application.Formatting;
 using DiAvto.Application.Pricing;
+using DiAvto.Application.Search;
 using DiAvto.ManagerSite.Features.Settings;using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -19,6 +22,8 @@ public sealed class SearchExecutionService
     private readonly AppSettingsService _settings;
     private readonly SearchOptions _options;
     private readonly ILogger<SearchExecutionService> _logger;
+    private readonly SearchProgressStore _progress;
+    private readonly CatalogTableService _catalogTable;
 
     public SearchExecutionService(
         DiAvtoDbContext db,
@@ -27,7 +32,9 @@ public sealed class SearchExecutionService
         ServiceTariffService tariffs,
         AppSettingsService settings,
         IOptions<SearchOptions> options,
-        ILogger<SearchExecutionService> logger)
+        ILogger<SearchExecutionService> logger,
+        SearchProgressStore progress,
+        CatalogTableService catalogTable)
     {
         _db = db;
         _clients = clients;
@@ -36,9 +43,11 @@ public sealed class SearchExecutionService
         _settings = settings;
         _options = options.Value;
         _logger = logger;
+        _progress = progress;
+        _catalogTable = catalogTable;
     }
 
-    public async Task<SearchRequest> ExecuteAsync(SearchCriteria criteria, CancellationToken cancellationToken = default)
+    public async Task<SearchRequest> PrepareAsync(SearchCriteria criteria, CancellationToken cancellationToken = default)
     {
         SearchCriteriaValidator.Validate(criteria);
 
@@ -52,13 +61,22 @@ public sealed class SearchExecutionService
             throw new InvalidOperationException($"Источник «{brand.SourceSite.Name}» отключён.");
         }
 
-        CarSeries? series = null;
-        if (criteria.SeriesId is not null)
+        var requestedSeriesIds = criteria.SeriesIds.Count > 0
+            ? criteria.SeriesIds.Distinct().ToList()
+            : criteria.SeriesId is > 0 ? [criteria.SeriesId.Value] : [];
+
+        List<CarSeries> seriesList = requestedSeriesIds.Count == 0
+            ? []
+            : await _db.CarSeries
+                .Where(x => requestedSeriesIds.Contains(x.Id))
+                .ToListAsync(cancellationToken);
+
+        if (seriesList.Any(x => x.BrandId != brand.Id))
         {
-            series = await _db.CarSeries
-                .FirstOrDefaultAsync(x => x.Id == criteria.SeriesId && x.BrandId == brand.Id, cancellationToken)
-                ?? throw new InvalidOperationException("Выбранная модель не относится к этому бренду.");
+            throw new InvalidOperationException("Выбранная модель не относится к этому бренду.");
         }
+
+        var series = seriesList.FirstOrDefault();
 
         var quote = await _currency.GetCurrentAsync(cancellationToken: cancellationToken);
         var markup = await _currency.GetMarkupPercentAsync(cancellationToken);
@@ -72,6 +90,8 @@ public sealed class SearchExecutionService
         var cityTariff = activeTariffs.FirstOrDefault(x => x.Id == criteria.DeliveryFromVladivostokTariffId)
                          ?? ServiceTariffPicker.PickDefault(
                              activeTariffs.Where(x => x.Kind == ServiceTariffKind.DeliveryFromVladivostok));
+        var brokerTariff = ServiceTariffPicker.PickDefault(
+            activeTariffs.Where(x => x.Kind == ServiceTariffKind.Broker));
 
         var template = new ImportPricingParameters
         {
@@ -86,6 +106,7 @@ public sealed class SearchExecutionService
             IsElectric = criteria.IsElectric,
             IsLegalEntity = criteria.IsLegalEntity,
             UseResaleUtilization = criteria.UseResaleUtilization,
+            BrokerLaboratoryRub = brokerTariff?.AmountRub ?? 140_000m,
             Rates = new ImportCurrencyRates
             {
                 CnyRub = rates["CNY"].Rate,
@@ -107,17 +128,12 @@ public sealed class SearchExecutionService
                 "Бюджет меньше суммы расходов. Увеличьте бюджет или измените тарифы.");
         }
 
-        var resultsPerTier = Math.Clamp(
-            await _settings.GetIntAsync("SearchResultsPerTier", _options.ResultsPerTier, cancellationToken),
-            1,
-            10);
-
         var request = new SearchRequest
         {
             PublicId = Guid.NewGuid().ToString("N")[..16],
             SourceSiteId = brand.SourceSiteId,
-            BrandName = brand.DisplayName,
-            SeriesName = series?.DisplayName,
+            BrandName = FirstNonEmpty(brand.NameRu, brand.NameLatin, brand.Name) ?? "Бренд",
+            SeriesName = ResolveSeriesLabel(series, brand.Name),
             YearFrom = criteria.YearFrom,
             YearTo = criteria.YearTo,
             PriceFromCny = criteria.PriceFromCny,
@@ -134,27 +150,143 @@ public sealed class SearchExecutionService
         _db.SearchRequests.Add(request);
         await _db.SaveChangesAsync(cancellationToken);
 
+        _progress.Set(
+            request.PublicId,
+            SearchStage.Preparing,
+            "Параметры проверены, ставим поиск в очередь",
+            SearchStatus.Running);
+
+        return request;
+    }
+
+    public async Task ExecutePreparedAsync(string publicId, CancellationToken cancellationToken = default)
+    {
+        var request = await _db.SearchRequests
+            .FirstOrDefaultAsync(x => x.PublicId == publicId, cancellationToken)
+            ?? throw new InvalidOperationException("Поиск не найден.");
+
+        if (request.Status != SearchStatus.Running)
+        {
+            return;
+        }
+
+        var criteria = SearchCriteriaSerializer.TryDeserialize(request.CriteriaJson)
+            ?? throw new InvalidOperationException("Не удалось прочитать параметры поиска.");
+
+        var brand = await _db.Brands
+            .Include(x => x.SourceSite)
+            .FirstOrDefaultAsync(x => x.Id == criteria.BrandId, cancellationToken)
+            ?? throw new InvalidOperationException("Выбранный бренд не найден.");
+
+        var requestedSeriesIds = criteria.SeriesIds.Count > 0
+            ? criteria.SeriesIds.Distinct().ToList()
+            : criteria.SeriesId is > 0 ? [criteria.SeriesId.Value] : [];
+
+        List<CarSeries> seriesList = requestedSeriesIds.Count == 0
+            ? []
+            : await _db.CarSeries
+                .Where(x => requestedSeriesIds.Contains(x.Id))
+                .ToListAsync(cancellationToken);
+
+        if (seriesList.Any(x => x.BrandId != brand.Id))
+        {
+            throw new InvalidOperationException("Выбранная модель не относится к этому бренду.");
+        }
+
+        var series = seriesList.FirstOrDefault();
+        var resultsPerTier = Math.Clamp(
+            await _settings.GetIntAsync("SearchResultsPerTier", _options.ResultsPerTier, cancellationToken),
+            1,
+            10);
+        var rate = request.ExchangeRate > 0 ? request.ExchangeRate : criteria.ExchangeRate ?? 0m;
+        var markup = request.MarkupPercent;
+
         try
         {
             var client = _clients.Get(brand.SourceSite.Key);
-            var baseQuery = BuildMarketplaceQuery(criteria, brand, series);
+            var queries = seriesList.Count > 0
+                ? seriesList.Select(item => BuildMarketplaceQuery(criteria, brand, item)).ToList()
+                : [BuildMarketplaceQuery(criteria, brand, null)];
 
-            var cheapest = await CollectTierAsync(
-                client, baseQuery, MarketplaceSort.PriceAscending, criteria, resultsPerTier,
-                new HashSet<string>(StringComparer.Ordinal), cancellationToken);
+            var cheapest = new List<MarketplaceSearchItem>();
+            for (var index = 0; index < queries.Count; index++)
+            {
+                _progress.Set(
+                    publicId,
+                    SearchStage.Searching,
+                    QueryProgressText("Ищем самые дешёвые", index, queries.Count),
+                    SearchStatus.Running,
+                    index,
+                    queries.Count);
+
+                cheapest.AddRange(await CollectTierAsync(
+                    client, queries[index], MarketplaceSort.PriceAscending, criteria, resultsPerTier,
+                    new HashSet<string>(StringComparer.Ordinal), cancellationToken));
+            }
+
+            _progress.Set(publicId, SearchStage.Selecting, "Сравниваем самые дешёвые предложения", SearchStatus.Running);
+
+            cheapest = cheapest
+                .DistinctBy(x => x.ExternalId)
+                .OrderBy(x => x.PriceCny)
+                .Take(resultsPerTier)
+                .ToList();
 
             var usedIds = cheapest.Select(x => x.ExternalId).ToHashSet(StringComparer.Ordinal);
-            var mostExpensive = await CollectTierAsync(
-                client, baseQuery, MarketplaceSort.PriceDescending, criteria, resultsPerTier, usedIds, cancellationToken);
+            var mostExpensive = new List<MarketplaceSearchItem>();
+            for (var index = 0; index < queries.Count; index++)
+            {
+                _progress.Set(
+                    publicId,
+                    SearchStage.Searching,
+                    QueryProgressText("Ищем самые дорогие", index, queries.Count),
+                    SearchStatus.Running,
+                    index,
+                    queries.Count);
+
+                mostExpensive.AddRange(await CollectTierAsync(
+                    client, queries[index], MarketplaceSort.PriceDescending, criteria, resultsPerTier,
+                    usedIds, cancellationToken));
+            }
+
+            _progress.Set(publicId, SearchStage.Selecting, "Сравниваем самые дорогие предложения", SearchStatus.Running);
+
+            mostExpensive = mostExpensive
+                .DistinctBy(x => x.ExternalId)
+                .OrderByDescending(x => x.PriceCny)
+                .Take(resultsPerTier)
+                .ToList();
 
             var selected = cheapest.Concat(mostExpensive).ToList();
-            var details = await LoadDetailsAsync(client, selected, cancellationToken);
 
-            var listings = await UpsertListingsAsync(brand.SourceSite, brand, series, selected, details, cancellationToken);
+            _progress.Set(
+                publicId,
+                SearchStage.Details,
+                $"Загружаем детали и фото: 0 из {selected.Count}",
+                SearchStatus.Running,
+                0,
+                selected.Count);
+
+            var details = await LoadDetailsAsync(
+                client,
+                selected,
+                cancellationToken,
+                (completed, total) => _progress.Set(
+                    publicId,
+                    SearchStage.Details,
+                    $"Загружаем детали и фото: {completed} из {total}",
+                    SearchStatus.Running,
+                    completed,
+                    total));
+
+            _progress.Set(publicId, SearchStage.Saving, "Сохраняем автомобили и фотографии", SearchStatus.Running);
+
+            var listings = await UpsertListingsAsync(
+                brand.SourceSite, brand, seriesList.Count == 1 ? series : null, selected, details, cancellationToken);
 
             var resultCount = 0;
-            AddTierItems(request, listings, cheapest, ResultTier.Cheapest, quote.Rate, markup, ref resultCount);
-            AddTierItems(request, listings, mostExpensive, ResultTier.MostExpensive, quote.Rate, markup, ref resultCount);
+            AddTierItems(request, listings, cheapest, ResultTier.Cheapest, rate, markup, ref resultCount);
+            AddTierItems(request, listings, mostExpensive, ResultTier.MostExpensive, rate, markup, ref resultCount);
 
             request.ResultCount = resultCount;
             request.Status = SearchStatus.Completed;
@@ -163,31 +295,92 @@ public sealed class SearchExecutionService
 
             await _db.SaveChangesAsync(cancellationToken);
 
+            try
+            {
+                var catalogRows = await _catalogTable.ApplySearchAsync(
+                    request,
+                    request.Items.ToList(),
+                    brand.SourceSite.Key == "che168" ? "Китай" : CatalogPlaceholders.NotSpecified,
+                    cancellationToken);
+
+                _logger.LogInformation(
+                    "Сводная таблица: обновлено строк {Rows} по поиску {PublicId}.",
+                    catalogRows, request.PublicId);
+            }
+            catch (Exception catalogEx) when (catalogEx is not OperationCanceledException)
+            {
+                // Таблица не должна ронять уже выполненный поиск.
+                _logger.LogWarning(
+                    catalogEx,
+                    "Не удалось обновить сводную таблицу по поиску {PublicId}.",
+                    request.PublicId);
+            }
+
+            _progress.Set(
+                publicId,
+                SearchStage.Completed,
+                resultCount == 0 ? "Поиск завершён, подходящих предложений нет" : $"Готово: {resultCount} предложений",
+                SearchStatus.Completed,
+                resultCount,
+                resultCount);
+
             _logger.LogInformation(
                 "Поиск {PublicId} завершён: {Count} автомобилей (бренд {Brand}).",
                 request.PublicId, resultCount, brand.Name);
-
-            return request;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Поиск {PublicId} завершился ошибкой.", request.PublicId);
+            var message = ex is OperationCanceledException
+                ? "Поиск прерван. Запустите его снова."
+                : ex.Message;
 
-            request.Status = SearchStatus.Failed;
-            request.CompletedAt = DateTime.UtcNow;
-            request.ErrorMessage = ex.Message.Length > 2000 ? ex.Message[..2000] : ex.Message;
-
-            try
-            {
-                await _db.SaveChangesAsync(CancellationToken.None);
-            }
-            catch (Exception saveEx)
-            {
-                _logger.LogError(saveEx, "Не удалось сохранить статус ошибки поиска {PublicId}.", request.PublicId);
-            }
-
+            _logger.LogWarning(ex, "Поиск {PublicId} завершился ошибкой.", publicId);
+            await MarkFailedAsync(request, message);
             throw;
         }
+    }
+
+    private static string QueryProgressText(string prefix, int index, int total)
+    {
+        return total > 1 ? $"{prefix}: модель {index + 1} из {total}" : prefix;
+    }
+
+    private async Task MarkFailedAsync(SearchRequest request, string message)
+    {
+        request.Status = SearchStatus.Failed;
+        request.CompletedAt = DateTime.UtcNow;
+        request.ErrorMessage = message.Length > 2000 ? message[..2000] : message;
+
+        try
+        {
+            await _db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception saveEx)
+        {
+            _logger.LogError(saveEx, "Не удалось сохранить статус ошибки поиска {PublicId}.", request.PublicId);
+        }
+
+        _progress.Set(
+            request.PublicId,
+            SearchStage.Failed,
+            $"Ошибка: {request.ErrorMessage}",
+            SearchStatus.Failed);
+    }
+
+    public async Task MarkFailedByPublicIdAsync(
+        string publicId,
+        string message,
+        CancellationToken cancellationToken = default)
+    {
+        var request = await _db.SearchRequests
+            .FirstOrDefaultAsync(x => x.PublicId == publicId, cancellationToken);
+
+        if (request is null || request.Status != SearchStatus.Running)
+        {
+            return;
+        }
+
+        await MarkFailedAsync(request, message);
     }
 
     public async Task<SearchRequest?> GetByPublicIdAsync(string publicId, CancellationToken cancellationToken = default)
@@ -243,6 +436,8 @@ public sealed class SearchExecutionService
             MileageMaxKm = criteria.MileageMaxKm,
             DisplacementFromL = criteria.DisplacementFromL,
             DisplacementToL = criteria.DisplacementToL,
+            PowerHpFrom = criteria.PowerHpFrom,
+            PowerHpTo = criteria.PowerHpTo,
             Gearbox = criteria.Gearbox,
             FuelType = criteria.FuelType,
             Powertrain = criteria.Powertrain,
@@ -329,13 +524,27 @@ public sealed class SearchExecutionService
             return false;
         }
 
+        if (item.PowerHp is not null)
+        {
+            if (criteria.PowerHpFrom is not null && item.PowerHp < criteria.PowerHpFrom)
+            {
+                return false;
+            }
+
+            if (criteria.PowerHpTo is not null && item.PowerHp > criteria.PowerHpTo)
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
     private async Task<ConcurrentDictionary<string, MarketplaceCarDetails>> LoadDetailsAsync(
         IMarketplaceClient client,
         IReadOnlyList<MarketplaceSearchItem> items,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<int, int>? onProgress = null)
     {
         var result = new ConcurrentDictionary<string, MarketplaceCarDetails>(StringComparer.Ordinal);
         if (items.Count == 0)
@@ -344,6 +553,7 @@ public sealed class SearchExecutionService
         }
 
         using var semaphore = new SemaphoreSlim(Math.Clamp(_options.DetailsConcurrency, 1, 10));
+        var completed = 0;
 
         var tasks = items.Select(async item =>
         {
@@ -360,6 +570,7 @@ public sealed class SearchExecutionService
             finally
             {
                 semaphore.Release();
+                onProgress?.Invoke(Interlocked.Increment(ref completed), items.Count);
             }
         });
 
@@ -382,6 +593,7 @@ public sealed class SearchExecutionService
             .ToListAsync(cancellationToken);
 
         var byExternalId = existing.ToDictionary(x => x.ExternalId, StringComparer.Ordinal);
+        var localization = await ListingLocalization.LoadAsync(_db, cancellationToken);
         var now = DateTime.UtcNow;
 
         foreach (var item in items)
@@ -398,14 +610,45 @@ public sealed class SearchExecutionService
                 _db.CarListings.Add(listing);
                 byExternalId[item.ExternalId] = listing;
             }
+
+            ListingLocalization.Apply(listing, localization);
         }
 
         await _db.SaveChangesAsync(cancellationToken);
         return byExternalId;
     }
 
-    private static void AddTierItems(
-        SearchRequest request,
+    private static string? ResolveSeriesLabel(CarSeries? series, string brandName)
+    {
+        if (series is null)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(series.NameRu))
+        {
+            var nameRu = CarSpecTranslator.NormalizeSeriesSuffixes(series.NameRu);
+            if (!CarSpecTranslator.IsMeaninglessSeriesLabel(nameRu))
+            {
+                return nameRu;
+            }
+        }
+
+        var translated = CarSpecTranslator.TranslateSeries(series.Name, brandName);
+        if (!string.IsNullOrWhiteSpace(translated))
+        {
+            return translated;
+        }
+
+        return FirstNonEmpty(series.Pinyin, series.Name);
+    }
+
+    private static string? FirstNonEmpty(params string?[] values)
+    {
+        return values.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+    }
+
+    private static void AddTierItems(        SearchRequest request,
         IReadOnlyDictionary<string, CarListing> listings,
         IReadOnlyList<MarketplaceSearchItem> tierItems,
         ResultTier tier,

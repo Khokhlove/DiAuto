@@ -19,6 +19,9 @@ public class CarListing
     public int? Year { get; set; }
     public string? FirstRegistration { get; set; }
 
+    /// <summary>Мощность двигателя в л.с. (из параметров che168).</summary>
+    public int? PowerHp { get; set; }
+
     /// <summary>Price in full CNY (not in 10,000 CNY).</summary>
     public decimal PriceCny { get; set; }
 
@@ -35,6 +38,12 @@ public class CarListing
     public string? Color { get; set; }
     public int? TransferCount { get; set; }
     public string? BodyType { get; set; }
+
+    /// <summary>Тип кузова из параметров площадки (седан, кроссовер и т.п.).</summary>
+    public string? BodyStyle { get; set; }
+
+    /// <summary>Привод из параметров площадки (2WD, 4WD, RWD).</summary>
+    public string? DriveType { get; set; }
 
     public string? ImageUrl { get; set; }
     public int PhotoCount { get; set; }

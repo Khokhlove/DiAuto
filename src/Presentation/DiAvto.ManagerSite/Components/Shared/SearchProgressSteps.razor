@@ -1,0 +1,69 @@
+@using DiAvto.Domain
+@using DiAvto.Application.Search
+@using DiAvto.ManagerSite.Features.Search
+
+<div class="progress-steps" role="list" aria-label="Этапы поиска">
+    @foreach (var stage in Stages)
+    {
+        <span class="@StageClass(stage.Key)" role="listitem">@stage.Label</span>
+    }
+</div>
+
+<p class="progress-detail">@(string.IsNullOrWhiteSpace(Progress?.Text) ? FallbackText : Progress!.Text)</p>
+
+@if (Progress is { Status: SearchStatus.Running } &&
+     DateTime.UtcNow - Progress.UpdatedAt > TimeSpan.FromSeconds(30))
+{
+    <small class="progress-wait">Ждём ответ che168… Иногда это занимает до минуты.</small>
+}
+
+@if (Progress is { Total: > 0 })
+{
+    <div class="progress-track" aria-hidden="true">
+        <span style="width:@Progress.Percent%"></span>
+    </div>
+    <small class="progress-counter">@Progress.Completed из @Progress.Total</small>
+}
+
+@code {
+    [Parameter]
+    public SearchProgress? Progress { get; set; }
+
+    [Parameter]
+    public string FallbackText { get; set; } = "Запрашиваем che168…";
+
+    private static readonly (string Key, string Label)[] Stages =
+    [
+        (SearchStage.Preparing, "Проверка параметров"),
+        (SearchStage.Searching, "Поиск на che168"),
+        (SearchStage.Selecting, "Отбор предложений"),
+        (SearchStage.Details, "Детали и фото"),
+        (SearchStage.Saving, "Сохранение")
+    ];
+
+    private int CurrentIndex => Progress is null
+        ? 0
+        : Array.FindIndex(Stages, x => x.Key == Progress.Stage);
+
+    private string StageClass(string key)
+    {
+        if (Progress?.Status == SearchStatus.Completed)
+        {
+            return "done";
+        }
+
+        var index = Array.FindIndex(Stages, x => x.Key == key);
+
+        if (Progress?.Status == SearchStatus.Failed && index == CurrentIndex)
+        {
+            return "error";
+        }
+
+        if (index < CurrentIndex)
+        {
+            return "done";
+        }
+
+        return index == CurrentIndex ? "active" : "";
+    }
+}

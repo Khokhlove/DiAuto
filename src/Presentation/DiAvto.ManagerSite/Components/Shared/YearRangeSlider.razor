@@ -3,7 +3,7 @@
         <span>Год от <strong>@From</strong></span>
         <span>Год до <strong>@To</strong></span>
     </div>
-    <div class="year-range-controls" style="--from:@FromPercent%;--to:@ToPercent%">
+    <div class="year-range-controls" style="--from:@FromPercent;--to:@ToPercent">
         <input type="range" min="@Min" max="@Max" step="1" value="@From"
                aria-label="Год от" @oninput="OnFromInput" />
         <input type="range" min="@Min" max="@Max" step="1" value="@To"

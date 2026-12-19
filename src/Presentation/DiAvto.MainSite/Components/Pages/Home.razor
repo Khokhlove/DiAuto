@@ -1,62 +1,142 @@
 ﻿@page "/"
 @inject IContentSectionService Sections
 @inject IShowcaseCarService Cars
+@inject IReviewService ReviewService
+@inject IOfficeService OfficeService
+@inject IFaqService FaqService
 @inject NavigationManager Navigation
 
-<PageTitle>ДИ.авто — импорт автомобилей из Азии</PageTitle>
+<PageTitle>ДИ.авто — импорт автомобилей из Азии под ключ</PageTitle>
 
 <section class="hero">
     <div class="hero-bg" style="background-image:url('@SiteContent.HeroSlides[0].ImageUrl')"></div>
     <div class="container hero-inner">
-        <span class="hero-kicker">Япония · Корея · Китай</span>
-        <h1>@SiteContent.HeroSlides[0].Title</h1>
-        <p>@SiteContent.HeroSlides[0].Subtitle</p>
-        <div class="hero-actions">
-            <a class="btn btn-primary" href="/catalog">Смотреть каталог</a>
-            <a class="btn btn-ghost-light" href="/contacts#lead">Получить консультацию</a>
+        <div class="hero-copy">
+            <span class="hero-kicker">Япония · Корея · Китай</span>
+            <h1>@SiteContent.HeroSlides[0].Title</h1>
+            <p>@SiteContent.HeroSlides[0].Subtitle</p>
+            <div class="hero-actions">
+                <a class="btn btn-primary" href="/catalog">Смотреть каталог</a>
+            </div>
+        </div>
+
+        <aside class="hero-card">
+            <h2>Подберём 5 автомобилей под ваш бюджет</h2>
+            <p>Оставьте имя и телефон — менеджер свяжется и уточнит параметры.</p>
+            <ul class="check-list">
+                <li>Без предоплаты</li>
+                <li>Расчёт стоимости под ключ</li>
+            </ul>
+            <HeroLeadForm Source="home-hero" ButtonText="Подобрать авто" />
+        </aside>
+    </div>
+</section>
+
+<section class="stats-strip">
+    <div class="container stats-grid">
+        <div>
+            <strong>3</strong>
+            <span>направления: Япония, Корея, Китай</span>
+        </div>
+        <div>
+            <strong>@(_offices.Count > 0 ? _offices.Count : 3)</strong>
+            <span>офиса в России</span>
+        </div>
+        <div>
+            <strong>от 3 недель</strong>
+            <span>срок доставки до Владивостока</span>
         </div>
     </div>
 </section>
 
-@if (_featured.Count > 0)
+@if (_guarantees.Count > 0)
 {
-    <section class="section">
+    <section class="section section-card">
         <div class="container">
-            <div class="section-head split">
-                <div>
-                    <span class="eyebrow">Каталог</span>
-                    <h2>Автомобили из Азии</h2>
-                    <p>Реальные предложения с ценой под ключ. Полный каталог — с фильтрами по стране и марке.</p>
-                </div>
-                <a class="btn btn-outline" href="/catalog">Весь каталог →</a>
+            <div class="section-head">
+                <h2>Гарантии и проверка</h2>
+                <p>Проверяем автомобиль до покупки и фиксируем ответственность в договоре.</p>
             </div>
-            <div class="car-grid">
-                @foreach (var car in _featured)
-                {
-                    <CarCard Car="car" />
-                }
-            </div>
+            <InfoCards Items="_guarantees" GridClass="grid-auto" />
         </div>
     </section>
 }
 
-<section class="section section-soft">
+<section class="section section-soft section-card">
     <div class="container">
-        <div class="section-head">
-            <span class="eyebrow">Гарантии</span>
-            <h2>Почему нам доверяют</h2>
-            <p>Берём на себя весь путь автомобиля — от проверки до передачи ключей.</p>
+        <div class="section-head split">
+            <div>
+                <span class="eyebrow">Как мы работаем</span>
+                <h2>От заявки до ваших ключей</h2>
+                <p>Понятный процесс без скрытых этапов: вы знаете, что происходит с автомобилем.</p>
+            </div>
+            <a class="btn btn-outline" href="/stages-of-work">Все этапы →</a>
         </div>
-        <InfoCards Items="_guarantees" />
+        <div class="steps-grid">
+            @foreach (var stage in HomeStages)
+            {
+                <article class="step-card">
+                    <span class="step-number">@stage.Number</span>
+                    <h3>@stage.Title</h3>
+                    <p>@stage.Text</p>
+                </article>
+            }
+        </div>
     </div>
 </section>
 
-<section class="section">
+<section class="section section-card">
+    <div class="container cost-layout">
+        <div>
+            <span class="eyebrow">Прозрачная смета</span>
+            <h2>Из чего складывается цена под ключ</h2>
+            <p class="lead">Считаем полную стоимость до покупки: автомобиль, проверка, логистика, таможня и оформление. Без «всплывающих» расходов.</p>
+            <div class="cost-list">
+                @foreach (var item in CostItems)
+                {
+                    <article class="cost-item">
+                        <span>@item.Number</span>
+                        <div>
+                            <h3>@item.Title</h3>
+                            <p>@item.Description</p>
+                        </div>
+                    </article>
+                }
+            </div>
+            <a class="btn btn-primary" href="/calculator">Рассчитать стоимость</a>
+        </div>
+        <aside class="cost-card">
+            <span class="eyebrow">Что входит</span>
+            <h3>Один расчёт — без сюрпризов</h3>
+            <ul class="check-list">
+                @foreach (var line in CostIncludes)
+                {
+                    <li>@line</li>
+                }
+            </ul>
+            <a class="cost-link" href="/contacts#lead">Получить расчёт в мессенджер →</a>
+        </aside>
+    </div>
+</section>
+
+@if (_whyAsia.Count > 0)
+{
+    <section class="section section-soft section-card">
+        <div class="container">
+            <div class="section-head">
+                <h2>Почему выгодно покупать автомобиль из Азии</h2>
+                <p>Больше выбор, понятная история и стоимость ниже российского рынка.</p>
+            </div>
+            <InfoCards Items="_whyAsia" GridClass="grid-auto" />
+        </div>
+    </section>
+}
+
+<section class="section section-card">
     <div class="container">
         <div class="section-head">
-            <span class="eyebrow">Комиссия</span>
-            <h2>Что входит в нашу комиссию</h2>
-            <p>Всё включено — вы получаете полностью готовый к эксплуатации автомобиль.</p>
+            <h2>Что входит в нашу работу</h2>
+            <p>Берём на себя весь путь автомобиля — от подбора до документов.</p>
         </div>
         <div class="commission-grid">
             @foreach (var category in SiteContent.CommissionServices)
@@ -75,27 +155,7 @@
     </div>
 </section>
 
-<section class="section section-soft">
-    <div class="container">
-        <div class="section-head">
-            <span class="eyebrow">Преимущества</span>
-            <h2>Почему выбирают нас</h2>
-        </div>
-        <InfoCards Items="_advantages" />
-    </div>
-</section>
-
-<section class="section">
-    <div class="container">
-        <div class="section-head">
-            <span class="eyebrow">Азия</span>
-            <h2>Почему выгодно покупать авто из Азии</h2>
-        </div>
-        <InfoCards Items="_whyAsia" />
-    </div>
-</section>
-
-<section class="section section-soft">
+<section class="section section-soft section-card">
     <div class="container">
         <div class="section-head">
             <span class="eyebrow">Площадки</span>
@@ -113,13 +173,65 @@
     </div>
 </section>
 
-<section class="section">
+<section class="section compare-section">
+    <div class="container">
+        <div class="section-head split compare-head">
+            <div>
+                <span class="eyebrow">Сравнение</span>
+                <h2>ДИ.авто vs частный посредник</h2>
+                <p>Сравниваем по ключевым рискам, из-за которых чаще всего переживают при импорте автомобиля.</p>
+            </div>
+        </div>
+        <div class="compare-table">
+            <div class="compare-row compare-row-head">
+                <span>Критерий</span>
+                <strong>ДИ.авто</strong>
+                <span>Частный посредник</span>
+            </div>
+            @foreach (var row in CompareRows)
+            {
+                <div class="compare-row">
+                    <span>@row.Label</span>
+                    <span class="compare-us">✓ @row.Us</span>
+                    <span class="compare-them">— @row.Them</span>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+@if (_featured.Count > 0)
+{
+    <section class="section section-soft section-card">
+        <div class="container">
+            <div class="section-head split">
+                <div>
+                    <span class="eyebrow">Каталог</span>
+                    <h2>Автомобили, которые уже можно выбрать</h2>
+                    <p>Реальные предложения с ценой под ключ. Полный каталог — с фильтрами по стране, марке и бюджету.</p>
+                </div>
+                <a class="btn btn-outline" href="/catalog">Весь каталог →</a>
+            </div>
+            <div class="car-grid">
+                @foreach (var car in _featured)
+                {
+                    <CarCard Car="car" />
+                }
+            </div>
+        </div>
+    </section>
+}
+
+<section class="section section-card">
     <div class="container two-col">
         <div>
             <span class="eyebrow">Автокредит</span>
             <h2>Поможем оформить кредит или рассрочку</h2>
             <p class="lead">Работаем с банками и юридическими лицами. Формируем заявку и сопровождаем сделку.</p>
-            <a class="btn btn-primary" href="/auto-credit">Узнать условия</a>
+            <div class="hero-actions">
+                <a class="btn btn-primary" href="/auto-credit">Узнать условия</a>
+                <a class="btn btn-outline" href="/calculator">Рассчитать платёж</a>
+            </div>
         </div>
         <div class="callout-card">
             <strong>От 3 недель</strong>
@@ -128,7 +240,20 @@
     </div>
 </section>
 
-<section class="section section-soft">
+@if (_advantages.Count > 0)
+{
+    <section class="section section-soft section-card">
+        <div class="container">
+            <div class="section-head">
+                <span class="eyebrow">Преимущества</span>
+                <h2>Почему выбирают нас</h2>
+            </div>
+            <InfoCards Items="_advantages" />
+        </div>
+    </section>
+}
+
+<section class="section section-card">
     <div class="container two-col">
         <div>
             <span class="eyebrow">О компании</span>
@@ -147,6 +272,98 @@
         </div>
     </div>
 </section>
+
+@if (HomeReviews.Count > 0 || HomeScreenshots.Count > 0)
+{
+    <section class="section section-soft section-card">
+        <div class="container">
+            <div class="section-head split">
+                <div>
+                    <span class="eyebrow">Отзывы</span>
+                    <h2>Что говорят клиенты</h2>
+                    <p>Реальные истории клиентов, которые уже получили автомобиль.</p>
+                </div>
+                <a class="btn btn-outline" href="/reviews">Все отзывы →</a>
+            </div>
+            @if (HomeReviews.Count > 0)
+            {
+                <div class="review-grid home-reviews">
+                    @foreach (var review in HomeReviews)
+                    {
+                        <article class="review-card">
+                            <div class="review-stars">@Stars(review.Rating)</div>
+                            <p>@review.Text</p>
+                            <strong>@review.AuthorName</strong>
+                            <span>@review.City @(string.IsNullOrWhiteSpace(review.Source) ? "" : $"· {review.Source}")</span>
+                        </article>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="review-screens home-review-screens">
+                    @foreach (var review in HomeScreenshots)
+                    {
+                        <figure>
+                            <img src="@review.ScreenshotUrl" alt="Отзыв @review.AuthorName" loading="lazy" />
+                            <figcaption>@review.AuthorName @review.City</figcaption>
+                        </figure>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@if (_faq.Count > 0)
+{
+    <section class="section section-card">
+        <div class="container">
+            <div class="section-head">
+                <span class="eyebrow">Вопросы</span>
+                <h2>Частые вопросы</h2>
+            </div>
+            <div class="faq-list">
+                @foreach (var item in _faq.Take(6))
+                {
+                    <details class="faq-item">
+                        <summary>@item.Question</summary>
+                        <p>@item.Answer</p>
+                    </details>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+@if (_offices.Count > 0)
+{
+    <section class="section section-soft section-card">
+        <div class="container">
+            <div class="section-head split">
+                <div>
+                    <span class="eyebrow">Офисы</span>
+                    <h2>Мы рядом</h2>
+                    <p>Консультации, подбор и выдача автомобиля в согласованном городе.</p>
+                </div>
+                <a class="btn btn-outline" href="/contacts">Контакты →</a>
+            </div>
+            <div class="home-offices">
+                @foreach (var office in _offices)
+                {
+                    <article class="office-card home-office">
+                        <strong>@office.City</strong>
+                        <span>@office.Address</span>
+                        @if (!string.IsNullOrWhiteSpace(office.Phone))
+                        {
+                            <a href="@PhoneHref(office.Phone)">@office.Phone</a>
+                        }
+                    </article>
+                }
+            </div>
+        </div>
+    </section>
+}
 
 <section class="section" id="lead">
     <div class="container lead-block">
@@ -171,6 +388,61 @@
     private IReadOnlyList<ContentSectionItemDto> _guarantees = [];
     private IReadOnlyList<ContentSectionItemDto> _advantages = [];
     private IReadOnlyList<ContentSectionItemDto> _whyAsia = [];
+    private IReadOnlyList<ContentSectionItemDto> _stages = [];
+    private IReadOnlyList<ReviewDto> _reviews = [];
+    private IReadOnlyList<OfficeDto> _offices = [];
+    private IReadOnlyList<FaqItemDto> _faq = [];
+
+    private static readonly (string Number, string Title, string Description)[] CostItems =
+    [
+        ("01", "Автомобиль и проверка", "Стоимость автомобиля у продавца, диагностика и фотоотчёт до покупки."),
+        ("02", "Логистика", "Доставка по стране покупки, до Владивостока и до вашего города."),
+        ("03", "Таможня и утильсбор", "Пошлина, акциз, НДС и утилизационный сбор — по параметрам конкретного автомобиля."),
+        ("04", "Оформление и комиссия", "Брокер, лаборатория, документы, ЭПТС и сопровождение сделки.")
+    ];
+
+    private static readonly string[] CostIncludes =
+    [
+        "Подбор и проверка автомобиля",
+        "Доставка до Владивостока",
+        "Таможенное оформление",
+        "ЭПТС, СБКТС и документы",
+        "Комиссия и банковские расходы"
+    ];
+
+    private static readonly (string Label, string Us, string Them)[] CompareRows =
+    [
+        ("Договор", "официальный договор", "часто без договора"),
+        ("Проверка", "диагностика и фотоотчёт", "только фотографии"),
+        ("Стоимость", "расчёт под ключ заранее", "может меняться"),
+        ("Документы", "ЭПТС и оформление на клиента", "не всегда прозрачно"),
+        ("Оплата", "понятные этапы", "крупная предоплата")
+    ];
+
+    private static readonly (int Number, string Title, string Text)[] FallbackStages =
+    [
+        (1, "Заявка и бюджет", "Уточняем пожелания, бюджет и город получения."),
+        (2, "Подбор и проверка", "Присылаем варианты, проверяем состояние и историю."),
+        (3, "Договор и оплата", "Фиксируем условия и этапы расчётов."),
+        (4, "Доставка и оформление", "Привозим автомобиль, проходим таможню и оформляем документы.")
+    ];
+
+    private IReadOnlyList<(int Number, string Title, string Text)> HomeStages =>
+        _stages.Count > 0
+            ? _stages.Take(4).Select(x => (x.SortOrder, x.Title, x.Description ?? "")).ToList()
+            : FallbackStages;
+
+    private IReadOnlyList<ReviewDto> HomeReviews =>
+        _reviews
+            .Where(x => x.Type == "text" && !string.IsNullOrWhiteSpace(x.Text))
+            .Take(3)
+            .ToList();
+
+    private IReadOnlyList<ReviewDto> HomeScreenshots =>
+        _reviews
+            .Where(x => x.Type == "screenshot" && !string.IsNullOrWhiteSpace(x.ScreenshotUrl))
+            .Take(3)
+            .ToList();
 
     protected override async Task OnInitializedAsync()
     {
@@ -178,5 +450,18 @@
         _guarantees = await Sections.GetItemsAsync("guarantees");
         _advantages = await Sections.GetItemsAsync("advantages");
         _whyAsia = await Sections.GetItemsAsync("why_asia");
+        _stages = await Sections.GetItemsAsync("stages_of_work");
+        _reviews = await ReviewService.GetVisibleAsync();
+        _offices = await OfficeService.GetActiveAsync();
+        _faq = await FaqService.GetVisibleAsync();
+    }
+
+    private static string Stars(int? rating) =>
+        rating is null or 0 ? "★★★★★" : string.Concat(Enumerable.Repeat("★", Math.Clamp(rating.Value, 0, 5)));
+
+    private static string PhoneHref(string? phone)
+    {
+        var digits = new string((phone ?? string.Empty).Where(char.IsDigit).ToArray());
+        return digits.Length == 0 ? "#" : $"tel:+{digits}";
     }
 }

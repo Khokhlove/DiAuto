@@ -1,0 +1,289 @@
+@page "/admin/catalog-table"
+@attribute [Authorize(Policy = "AdminPage.catalogtable")]
+@rendermode InteractiveServer
+@inject CatalogTableService Table
+@inject IJSRuntime JS
+
+<PageTitle>Сводная таблица — DiAvto · Кабинет менеджера</PageTitle>
+
+<PageHeader Eyebrow="Каталог" Title="Сводная таблица"
+            Description="Единый каталог по странам, маркам, моделям и годам. Каждый новый поиск обновляет цену и добавляет прежнюю в «Старую цену».">
+    <Actions>
+        <a class="btn btn-primary btn-sm" href="@ExportUrl("xlsx")">Скачать XLSX</a>
+        <a class="btn btn-outline-secondary btn-sm" href="@ExportUrl("csv")">Скачать CSV</a>
+    </Actions>
+</PageHeader>
+
+<div class="catalog-page">
+@if (SearchRequestId is not null)
+{
+    <div class="alert alert-info" role="alert">
+        Показаны строки, обновлённые поиском <a href="/admin/searches/@SearchRequestId">#@SearchRequestId</a>.
+        <a href="/admin/catalog-table">Показать весь каталог</a>
+    </div>
+}
+
+<div class="stats-grid stats-grid-sm">
+    <StatCard Label="Всего строк" Value="@_stats.Total.ToString("N0")" Hint="позиций каталога" Icon="📋" Accent="blue" />
+    <StatCard Label="С ценой" Value="@_stats.WithPrice.ToString("N0")" Hint="актуальные предложения" Icon="₽" Accent="green" />
+    <StatCard Label="Из поисков" Value="@_stats.FromSearch.ToString("N0")" Hint="создано поиском" Icon="🔎" Accent="orange" />
+    <StatCard Label="Стран импорта" Value="@_stats.Countries.ToString("N0")" Hint="в каталоге" Icon="🌍" Accent="blue" />
+</div>
+
+<section class="panel">
+    <div class="filter-bar filter-bar-wrap">
+        <input class="form-control" placeholder="Марка, модель, двигатель или примечание…" @bind="_search" @onkeydown="OnSearchKeyDown" />
+        <select class="form-select" @bind="_country">
+            <option value="">Все страны</option>
+            @foreach (var country in _countries)
+            {
+                <option value="@country">@country</option>
+            }
+        </select>
+        <select class="form-select" @bind="_year">
+            <option value="0">Все годы</option>
+            @foreach (var year in _years)
+            {
+                <option value="@year">@year</option>
+            }
+        </select>
+        <button class="btn btn-primary" @onclick="ApplyFiltersAsync">Применить</button>
+        <button class="btn btn-outline-secondary" @onclick="ResetFiltersAsync">Сбросить</button>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="loading-block compact"><span class="spinner"></span><p>Загружаем сводную таблицу…</p></div>
+    }
+    else
+    {
+        <div class="table-wrap catalog-table-wrap">
+            <table class="data-table data-table-wide catalog-table">
+                <thead>
+                    <tr>
+                        <th>Страна ТМ</th>
+                        <th>Страна импорта</th>
+                        <th>ТМ</th>
+                        <th>Модель</th>
+                        <th>Тип кузова</th>
+                        <th>Привод</th>
+                        <th>Объем / двс</th>
+                        <th>КОРОБКА ПЕРЕДАЧ</th>
+                        <th>Мощность лс</th>
+                        <th>Возраст</th>
+                        <th>Год</th>
+                        <th>Цена, от</th>
+                        <th>Примечание</th>
+                        <th>Ссылка на модель</th>
+                        <th>Пробег</th>
+                        <th>Старая цена</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in _items)
+                    {
+                        <tr>
+                            <td data-label="Страна ТМ">@entry.CountryBrand</td>
+                            <td data-label="Страна импорта">@entry.CountryImport</td>
+                            <td data-label="ТМ"><strong>@entry.Brand</strong></td>
+                            <td data-label="Модель">@entry.Model</td>
+                            <td data-label="Тип кузова">@entry.BodyType</td>
+                            <td data-label="Привод">@entry.Drive</td>
+                            <td data-label="Объем / двс">@entry.Engine</td>
+                            <td data-label="КОРОБКА ПЕРЕДАЧ">@entry.Gearbox</td>
+                            <td data-label="Мощность лс">@entry.Power</td>
+                            <td data-label="Возраст">@(entry.Age?.ToString() ?? "Не указано")</td>
+                            <td data-label="Год">@(entry.Year?.ToString() ?? "Не указано")</td>
+                            <td data-label="Цена, от">
+                                @if (entry.PriceFrom is not null)
+                                {
+                                    <strong>@DisplayFormat.Rub(entry.PriceFrom.Value)</strong>
+                                }
+                            </td>
+                            <td class="catalog-note" data-label="Примечание" title="@entry.Note">@entry.Note</td>
+                            <td data-label="Ссылка на модель">
+                                @if (IsRealUrl(entry.ModelUrl))
+                                {
+                                    <a href="@entry.ModelUrl" target="_blank" rel="noopener noreferrer">Открыть ↗</a>
+                                }
+                                else
+                                {
+                                    <span class="muted">@entry.ModelUrl</span>
+                                }
+                            </td>
+                            <td data-label="Пробег">@entry.Mileage</td>
+                            <td data-label="Старая цена">@entry.OldPrice</td>
+                        </tr>
+                    }
+                    @if (_items.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="16" class="table-empty">
+                                @if (SearchRequestId is not null)
+                                {
+                                    <span>По этому поиску строки ещё не формировались. Они появляются после поисков, выполненных после включения сводной таблицы.</span>
+                                }
+                                else
+                                {
+                                    <span>Строки не найдены. Измените фильтры.</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="pagination">
+            <button class="btn btn-sm btn-outline-secondary" disabled="@(_page <= 1)" @onclick="PrevPageAsync">← Назад</button>
+            <span>Страница @_page из @_pageCount</span>
+            <button class="btn btn-sm btn-outline-secondary" disabled="@(_page >= _pageCount)" @onclick="NextPageAsync">Вперёд →</button>
+        </div>
+    }
+</section>
+</div>
+
+@code {
+    private const int PageSize = 50;
+
+    [SupplyParameterFromQuery(Name = "request")]
+    public int? SearchRequestId { get; set; }
+
+    private CatalogTableStats _stats = new(0, 0, 0, 0);
+    private List<CatalogEntry> _items = [];
+    private List<string> _countries = [];
+    private List<int> _years = [];
+    private string _search = "";
+    private string _country = "";
+    private int _year;
+    private int _page = 1;
+    private int _pageCount = 1;
+    private int _total;
+    private bool _loading = true;
+    private bool _initialized;
+    private int? _loadedRequestId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_initialized && _loadedRequestId == SearchRequestId)
+        {
+            return;
+        }
+
+        _initialized = true;
+        _loadedRequestId = SearchRequestId;
+        _page = 1;
+        _countries = await Table.GetCountryOptionsAsync();
+        _years = await Table.GetYearOptionsAsync();
+        _stats = await Table.GetStatsAsync();
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("diavtoCatalogTable.init");
+        }
+        catch (JSException)
+        {
+            // Скрипт мог ещё не загрузиться при первом рендере — повторим один раз.
+            await Task.Delay(400);
+            try
+            {
+                await JS.InvokeVoidAsync("diavtoCatalogTable.init");
+            }
+            catch (JSException)
+            {
+                // Ресайз колонок не критичен для работы таблицы.
+            }
+        }
+    }
+
+    private CatalogTableFilter CurrentFilter => new(
+        string.IsNullOrWhiteSpace(_search) ? null : _search,
+        string.IsNullOrWhiteSpace(_country) ? null : _country,
+        _year == 0 ? null : _year,
+        SearchRequestId: SearchRequestId);
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var (items, total) = await Table.GetPagedAsync(CurrentFilter, _page, PageSize);
+        _items = items;
+        _total = total;
+        _pageCount = Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));
+        _page = Math.Clamp(_page, 1, _pageCount);
+        _loading = false;
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        _page = 1;
+        await LoadAsync();
+    }
+
+    private async Task ResetFiltersAsync()
+    {
+        _search = "";
+        _country = "";
+        _year = 0;
+        _page = 1;
+        SearchRequestId = null;
+        await LoadAsync();
+    }
+
+    private async Task PrevPageAsync()
+    {
+        _page--;
+        await LoadAsync();
+    }
+
+    private async Task NextPageAsync()
+    {
+        _page++;
+        await LoadAsync();
+    }
+
+    private async Task OnSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await ApplyFiltersAsync();
+        }
+    }
+
+    private string ExportUrl(string format)
+    {
+        var parameters = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(_search))
+        {
+            parameters.Add($"q={Uri.EscapeDataString(_search)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(_country))
+        {
+            parameters.Add($"country={Uri.EscapeDataString(_country)}");
+        }
+
+        if (_year != 0)
+        {
+            parameters.Add($"year={_year}");
+        }
+
+        if (SearchRequestId is not null)
+        {
+            parameters.Add($"request={SearchRequestId}");
+        }
+
+        var query = parameters.Count == 0 ? "" : "?" + string.Join("&", parameters);
+        return $"/admin/catalog-table/export.{format}{query}";
+    }
+
+    private static bool IsRealUrl(string? value)
+    {
+        return !string.IsNullOrWhiteSpace(value) &&
+               value.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+    }
+}

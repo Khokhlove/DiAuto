@@ -22,6 +22,16 @@ public sealed class CatalogWarmupService : BackgroundService
             using var scope = _scopeFactory.CreateScope();
             var catalog = scope.ServiceProvider.GetRequiredService<CatalogService>();
             await catalog.EnsureCatalogAsync(stoppingToken);
+
+            try
+            {
+                await catalog.EnsureSourceBrandsAsync("autolife", stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Не удалось подготовить марки Autolife.");
+            }
+
             _logger.LogInformation("Каталог брендов прогрет.");
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

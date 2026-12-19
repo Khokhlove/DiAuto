@@ -20,5 +20,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Update="Seed\showcase-seed.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Seed\catalog-entries.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

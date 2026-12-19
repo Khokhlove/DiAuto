@@ -26,7 +26,7 @@ public class CarSeries
 
     public string DisplayName =>
         !string.IsNullOrWhiteSpace(NameRu) ? NameRu! :
-        !string.IsNullOrWhiteSpace(Pinyin) ? $"{Name} ({Pinyin})" :
+        !string.IsNullOrWhiteSpace(Pinyin) ? Pinyin! :
         Name;
 }
 

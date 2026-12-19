@@ -1,0 +1,66 @@
+@using System.Globalization
+
+<div class="year-range-slider">
+    <div class="year-range-values">
+        <span>от <strong>@Format(From)</strong></span>
+        <span>до <strong>@Format(To)</strong></span>
+    </div>
+    <div class="year-range-controls" style="--from:@FromPercent;--to:@ToPercent">
+        <input type="range" min="@Inv(Min)" max="@Inv(Max)" step="@Inv(Step)" value="@Inv(From)"
+               aria-label="от" @oninput="OnFromInput" />
+        <input type="range" min="@Inv(Min)" max="@Inv(Max)" step="@Inv(Step)" value="@Inv(To)"
+               aria-label="до" @oninput="OnToInput" />
+    </div>
+    <div class="year-range-labels"><span>@Format(Min)</span><span>@Format(Max)</span></div>
+</div>
+
+@code {
+    private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
+
+    [Parameter] public decimal Min { get; set; }
+    [Parameter] public decimal Max { get; set; } = 100m;
+    [Parameter] public decimal Step { get; set; } = 1m;
+    [Parameter] public int Decimals { get; set; }
+    [Parameter] public string Unit { get; set; } = "";
+    [Parameter] public decimal From { get; set; }
+    [Parameter] public decimal To { get; set; }
+    [Parameter] public EventCallback<decimal> FromChanged { get; set; }
+    [Parameter] public EventCallback<decimal> ToChanged { get; set; }
+
+    private string FromPercent => Percent(From);
+    private string ToPercent => Percent(To);
+
+    private string Percent(decimal value)
+    {
+        var span = Math.Max(0.0001m, Max - Min);
+        var percent = (value - Min) * 100m / span;
+        return Math.Clamp(percent, 0m, 100m).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+    }
+
+    private string Format(decimal value) =>
+        value.ToString($"F{Math.Clamp(Decimals, 0, 2)}", Ru) + Unit;
+
+    private static string Inv(decimal value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private async Task OnFromInput(ChangeEventArgs args)
+    {
+        if (!decimal.TryParse(args.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var value))
+        {
+            return;
+        }
+
+        var next = Math.Clamp(value, Min, To);
+        await FromChanged.InvokeAsync(next);
+    }
+
+    private async Task OnToInput(ChangeEventArgs args)
+    {
+        if (!decimal.TryParse(args.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var value))
+        {
+            return;
+        }
+
+        var next = Math.Clamp(value, From, Max);
+        await ToChanged.InvokeAsync(next);
+    }
+}
